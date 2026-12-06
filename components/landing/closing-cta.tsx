@@ -2,51 +2,60 @@ import Link from "next/link";
 import { Camera, LayoutGrid } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Reveal } from "@/components/ui/reveal";
-import { SITE } from "@/lib/content";
+import { HERO } from "@/lib/content";
 
 export function ClosingCta() {
   return (
-    <section aria-labelledby="cta-heading" className="pb-20 sm:pb-24">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <Reveal className="relative overflow-hidden rounded-[2rem] border border-ink bg-ink px-6 py-12 text-white sm:px-12 sm:py-16">
+    <section aria-labelledby="cta-heading" className="pb-20 sm:pb-24 lg:pb-28">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
+        <Reveal className="on-dark relative overflow-hidden bg-ink px-6 py-16 text-paper sm:px-12 sm:py-24">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-24 -right-16 size-72 rounded-full bg-brand/30 blur-3xl"
+            className="pointer-events-none absolute -top-32 -right-24 size-80 rounded-full border border-paper/10"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -bottom-28 -left-10 size-64 rounded-full bg-tone-teal/20 blur-3xl"
+            className="pointer-events-none absolute -bottom-40 -left-24 size-96 rounded-full border border-paper/10"
           />
 
-          <div className="relative max-w-2xl">
+          <div className="relative mx-auto flex max-w-2xl flex-col items-center text-center">
+            <p className="text-[0.62rem] font-semibold tracking-[0.3em] text-paper/45 uppercase">
+              Ready when you are
+            </p>
             <h2
               id="cta-heading"
-              className="text-[clamp(1.9rem,5vw,3rem)] leading-[1.05] font-semibold"
+              className="mt-6 text-[clamp(1.9rem,5vw,3rem)] leading-[1.15] font-medium uppercase tracking-[0.14em]"
             >
               Your next strip is one{" "}
-              <span className="accent-word text-[1.08em] text-brand">click</span>{" "}
+              <span className="accent-word text-[1.55em] tracking-normal normal-case text-brand-soft">
+                click
+              </span>{" "}
               away.
             </h2>
-            <p className="mt-4 max-w-[46ch] text-base leading-relaxed text-white/70">
+            <p className="mt-6 max-w-[44ch] font-display text-lg leading-relaxed text-paper/65 italic">
               Open a booth, send the room code, and let the countdown do the
               work. Everything is assembled on your device.
             </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Button asChild size="lg" className="bg-white text-ink hover:bg-white/90">
-                <Link href={SITE.entryHref}>
+            <div className="mt-10 flex flex-col gap-3 sm:flex-row">
+              <Button
+                asChild
+                size="lg"
+                className="border-paper bg-paper text-ink hover:border-brand-soft hover:bg-brand-soft"
+              >
+                <Link href={HERO.primaryCta.href}>
                   <Camera aria-hidden="true" />
-                  Start a booth
+                  {HERO.primaryCta.label}
                 </Link>
               </Button>
               <Button
                 asChild
                 size="lg"
                 variant="secondary"
-                className="border-white/30 bg-transparent text-white hover:border-white/60 hover:bg-white/5"
+                className="border-paper/30 bg-transparent text-paper hover:border-paper hover:bg-transparent"
               >
-                <Link href={SITE.studioHref}>
+                <Link href={HERO.secondaryCta.href}>
                   <LayoutGrid aria-hidden="true" />
-                  Explore Studio
+                  {HERO.secondaryCta.label}
                 </Link>
               </Button>
             </div>

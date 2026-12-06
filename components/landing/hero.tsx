@@ -4,88 +4,89 @@ import { BoothDevice } from "@/components/landing/booth-device";
 import { PinCard } from "@/components/landing/pin-card";
 import { WorldMap } from "@/components/landing/world-map";
 import { Button } from "@/components/ui/button";
-import { HERO, LOCATION_PINS, SITE } from "@/lib/content";
+import { HERO, LOCATION_PINS } from "@/lib/content";
 
 const PROOF = [
-  { term: "No install", detail: "runs in the tab you have open" },
-  { term: "No uploads", detail: "frames built on your device" },
-  { term: "Up to 4", detail: "faces in a single strip" },
+  { term: "No install", detail: "Runs in the tab you have open" },
+  { term: "No uploads", detail: "Frames built on your device" },
+  { term: "Up to 4", detail: "Faces in a single strip" },
 ];
 
 export function Hero() {
   return (
     <section aria-labelledby="hero-heading" className="relative overflow-hidden">
       <WorldMap
-        className="pointer-events-none absolute top-1/2 left-1/2 h-[420px] w-[900px] -translate-x-1/2 -translate-y-1/2 text-[#d8d3c8] opacity-60 sm:h-[520px] sm:w-[1100px] lg:h-[600px] lg:w-[1280px]"
+        className="pointer-events-none absolute top-[78%] right-[-30%] h-[320px] w-[520px] -translate-y-1/2 text-line-strong opacity-40 sm:top-[62%] sm:right-[-10%] sm:h-[460px] sm:w-[720px] lg:top-1/2 lg:right-[-4%] lg:h-[560px] lg:w-[820px]"
         routeFrom={[112, 44]}
         routeTo={[198, 62]}
       />
 
-      <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 pt-10 pb-16 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:gap-12 lg:px-8 lg:pt-14 lg:pb-24">
-        <div className="relative z-10 max-w-[38rem]">
-          <p className="inline-flex items-center gap-2 rounded-full border border-ink/25 bg-white/80 px-3.5 py-1.5 text-[0.7rem] font-medium tracking-wide backdrop-blur-sm sm:text-xs">
-            <span className="relative flex size-2" aria-hidden="true">
-              <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand/70 motion-reduce:hidden" />
-              <span className="relative inline-flex size-2 rounded-full bg-brand" />
-            </span>
+      <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-4 pt-16 pb-20 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)] lg:gap-10 lg:px-10 lg:pt-24 lg:pb-28">
+        <div className="relative z-10 max-w-[40rem]">
+          <p className="eyebrow inline-flex items-center gap-3">
+            <span aria-hidden="true" className="h-px w-8 bg-line-strong" />
             {HERO.eyebrow}
           </p>
 
           <h1
             id="hero-heading"
-            className="mt-5 text-[clamp(2.4rem,7.2vw,4.4rem)] leading-[0.98] font-bold"
+            className="mt-7 text-[clamp(2.3rem,6.4vw,4.5rem)] leading-[1.02] font-medium uppercase tracking-[0.12em]"
           >
             {HERO.headline.before}{" "}
-            <span className="accent-word text-[1.06em]">
+            <span className="accent-word text-[1.5em] tracking-normal normal-case">
               {HERO.headline.accent}
             </span>{" "}
             {HERO.headline.after}
           </h1>
 
-          <p className="mt-5 max-w-[42ch] text-[clamp(1rem,2.4vw,1.2rem)] leading-relaxed text-ink-soft">
+          <p className="mt-7 max-w-[42ch] font-display text-[clamp(1.15rem,2.4vw,1.4rem)] leading-[1.55] text-ink-soft italic">
             {HERO.body}
           </p>
 
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="mt-10 flex flex-wrap items-center gap-4">
             <Button asChild size="lg">
-              <Link href={SITE.entryHref}>
+              <Link href={HERO.primaryCta.href}>
                 <Camera aria-hidden="true" />
-                Start a booth
+                {HERO.primaryCta.label}
               </Link>
             </Button>
             <Button asChild size="lg" variant="secondary">
-              <Link href={SITE.studioHref}>
+              <Link href={HERO.secondaryCta.href}>
                 <LayoutGrid aria-hidden="true" />
-                Explore Studio
+                {HERO.secondaryCta.label}
               </Link>
             </Button>
           </div>
 
-          <dl className="mt-9 flex flex-wrap gap-x-8 gap-y-3">
+          <dl className="mt-12 grid max-w-lg grid-cols-3 gap-x-4 gap-y-5 border-t border-line pt-7 sm:mt-14 sm:gap-6 sm:pt-8">
             {PROOF.map((item) => (
               <div key={item.term}>
-                <dt className="text-sm font-semibold">{item.term}</dt>
-                <dd className="text-xs text-ink-soft">{item.detail}</dd>
+                <dt className="text-[0.6rem] font-semibold tracking-[0.18em] uppercase sm:text-[0.66rem] sm:tracking-[0.22em]">
+                  {item.term}
+                </dt>
+                <dd className="mt-1.5 text-[0.7rem] leading-relaxed text-ink-soft sm:text-xs">
+                  {item.detail}
+                </dd>
               </div>
             ))}
           </dl>
         </div>
 
-        <div className="relative z-0 mx-auto w-full max-w-[420px] px-10 py-6 sm:px-14 lg:px-8">
-          <div className="relative mx-auto w-full max-w-[276px]">
+        <div className="relative z-0 mx-auto w-full max-w-[420px] lg:max-w-none">
+          <div className="relative mx-auto w-full max-w-[224px] pt-12 pb-2 sm:max-w-[280px]">
             <BoothDevice />
 
             {LOCATION_PINS[0] ? (
               <PinCard
                 pin={LOCATION_PINS[0]}
-                className="-top-4 -left-10 sm:-left-14 lg:-left-16"
+                className="top-0 -left-6 float-pin motion-reduce:animate-none sm:-top-1 sm:-left-10"
               />
             ) : null}
 
             {LOCATION_PINS[1] ? (
               <PinCard
                 pin={LOCATION_PINS[1]}
-                className="-right-8 bottom-8 sm:-right-12 lg:-right-14"
+                className="bottom-2 -right-8 float-pin [animation-delay:1.6s] motion-reduce:animate-none sm:bottom-4 sm:-right-8"
               />
             ) : null}
           </div>

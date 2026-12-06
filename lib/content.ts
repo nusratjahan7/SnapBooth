@@ -1,4 +1,5 @@
 import type {
+  FaqItem,
   Feature,
   LocationPin,
   NavLink,
@@ -8,7 +9,7 @@ import type {
 
 export const SITE = {
   name: "SnapBooth",
-  tagline: "A browser photo booth for people who can't share a couch.",
+  tagline: "The online photobooth for moments together.",
   entryHref: "/booths",
   studioHref: "/studio",
 } as const;
@@ -28,33 +29,35 @@ export const NAV_LINKS: NavLink[] = [
 ];
 
 export const HERO = {
-  eyebrow: "The original browser booth for two time zones",
+  eyebrow: "Photobooths that travel at the speed of a link",
   headline: {
-    before: "Same strip, same",
-    accent: "moment",
-    after: "different cities.",
+    before: "The online photobooth for",
+    accent: "moments",
+    after: "together.",
   },
-  body: "Solo, duo, or squad — snap a synchronized strip straight from your browser. No install, no account, and no photo ever leaves your device.",
+  body: "One link, one countdown, every camera in sync. Snap a strip with the people you miss — no app, no account, and nothing ever uploaded.",
+  primaryCta: { label: "Enter Photobooth", href: "/booths" },
+  secondaryCta: { label: "Explore Styles", href: "/studio" },
 } as const;
 
 export const FEATURES: Feature[] = [
   {
     id: "browser",
     tone: "pink",
-    title: "Ready in your browser",
-    body: "No install and no sign-up. Open a link on any phone, tablet, or laptop and the booth is live in seconds.",
+    title: "Instant in your browser",
+    body: "Open a link and the booth is live — no download, no sign-up, no wait. It runs on the phone already in your hand.",
   },
   {
     id: "distance",
     tone: "taupe",
     title: "Built for distance",
-    body: "Share one room code and one countdown. Every camera fires at the same instant so nobody blinks alone.",
+    body: "Share a room code and a single countdown fires every camera at once, so the strip lines up across any time zone.",
   },
   {
     id: "privacy",
     tone: "maroon",
-    title: "Private by design",
-    body: "Frames are assembled on your device. Photos never reach our servers and are never used to train models.",
+    title: "Private by default",
+    body: "Strips are stitched together on your device. Photos never touch our servers and are never used to train anything.",
   },
 ];
 
@@ -62,26 +65,26 @@ export const STEPS: Step[] = [
   {
     id: "choose",
     tone: "pink",
-    title: "Pick your booth",
-    body: "Solo for one, Duo for two, Squad for up to four. Create a room, send the code, wait for the green light.",
+    title: "Choose booth",
+    body: "Pick Solo, Duo, or Squad — one person, a pair, or a full group of four. The booth swaps frames to fit the room.",
   },
   {
     id: "style",
     tone: "pink",
-    title: "Dress the strip",
-    body: "Allow camera access, then choose a frame, a filter, and a backdrop that suits the occasion.",
+    title: "Set up and pick a style",
+    body: "Allow the camera, then choose a frame, a filter, and a backdrop. Everyone in the room sees the same look.",
   },
   {
     id: "pose",
     tone: "taupe",
-    title: "Beat the countdown",
-    body: "The shutter fires in sequence, synced to the second across every screen in the room.",
+    title: "Pose for the countdown",
+    body: "The shutter fires in sync across every screen, four shots in a row, so the whole group lands in the same strip.",
   },
   {
     id: "save",
     tone: "noir",
-    title: "Save your strip",
-    body: "Download a high-resolution strip with no watermark and no account, ready to print or post.",
+    title: "Save and print",
+    body: "Download a high-resolution strip with no watermark, ready to post, print, or tuck into a journal.",
   },
 ];
 
@@ -90,25 +93,58 @@ export const USE_CASES: UseCase[] = [
     id: "couples",
     tone: "pink",
     title: "Long-distance couples",
-    body: "Make a date of it: stack a shared strip, swap a 3D scene, or leave a morning voice note for another time zone.",
+    body: "Turn a weekly call into a ritual: one strip, two cities, saved side by side.",
   },
   {
     id: "friends",
     tone: "taupe",
     title: "Friends in different cities",
-    body: "Four faces, one strip. Keep the group chat fed with something better than screenshots.",
+    body: "Four faces in one frame instead of another screenshot dump in the group chat.",
   },
   {
     id: "parties",
     tone: "maroon",
     title: "Parties and celebrations",
-    body: "Hand guests a free booth for birthdays and weddings without renting hardware or hiring an attendant.",
+    body: "Hand every guest a free booth for birthdays and weddings — no rented hardware, no attendant.",
   },
   {
     id: "solo",
     tone: "noir",
     title: "Solo keepsakes",
-    body: "Try a new look, sketch a mood board, or print a strip for the back of your phone case.",
+    body: "Play with a new look or print a strip for the back of your phone case.",
+  },
+];
+
+export const FAQS: FaqItem[] = [
+  {
+    id: "account",
+    question: "Do I need to create an account?",
+    answer:
+      "No. The booth opens in your browser and a room code is all you need to invite someone. There is no sign-up and no email required.",
+  },
+  {
+    id: "uploads",
+    question: "Are my photos uploaded anywhere?",
+    answer:
+      "No. Frames are assembled on your device and the strip is generated in the browser, so nothing is sent to a server or stored in the cloud.",
+  },
+  {
+    id: "group",
+    question: "How many people can join one booth?",
+    answer:
+      "Solo, Duo, and Squad booths support one, two, and up to four people per strip. Everyone joins with the same room code and one shared countdown.",
+  },
+  {
+    id: "devices",
+    question: "Does it work on my phone?",
+    answer:
+      "Yes. The booth is built mobile-first and runs on any modern phone, tablet, or laptop with a front-facing camera and a browser.",
+  },
+  {
+    id: "print",
+    question: "Can I print my strip?",
+    answer:
+      "Every download is a high-resolution image with no watermark, sized to print as a classic photo strip or to post straight from your camera roll.",
   },
 ];
 
@@ -117,14 +153,12 @@ export const LOCATION_PINS: LocationPin[] = [
     id: "porto",
     city: "Porto",
     region: "Portugal",
-    position: { x: 47, y: 30 },
     avatar: "short-hair",
   },
   {
     id: "seoul",
     city: "Seoul",
     region: "South Korea",
-    position: { x: 86, y: 55 },
     avatar: "waves",
   },
 ];
@@ -132,36 +166,40 @@ export const LOCATION_PINS: LocationPin[] = [
 export const SECTION_PAGES = [
   {
     slug: "booths",
-    title: "Pick the booth that fits the room",
-    accent: "booth",
+    headline: {
+      before: "Pick the booth that fits the",
+      accent: "room",
+    },
     body: "Solo keeps one camera live. Duo locks two cameras to a single countdown. Squad stretches to four faces with a shared strip. Every booth runs in the browser, keeps photos on your device, and hands you a print-ready download.",
     action: { label: "Back to the landing page", href: "/" },
   },
   {
     slug: "studio",
-    title: "Design a frame you will reuse",
-    accent: "frame",
+    headline: {
+      before: "Design a frame you will",
+      accent: "reuse",
+    },
     body: "Studio is the frame editor: pick a paper stock, set the margins, drop in a caption, and save the layout for every future strip. Your designs stay in this browser and sync to the booths you run.",
     action: { label: "Back to the landing page", href: "/" },
   },
   {
     slug: "how-it-works",
-    title: "Four steps from tab to keepsake",
-    accent: "steps",
+    headline: {
+      before: "Four steps from tab to",
+      accent: "keepsake",
+    },
     body: "Choose a booth, dress the strip, beat the countdown, then save the result. The whole flow runs without an account, and each step is reversible until you download.",
     action: { label: "See the steps", href: "/#how-it-works" },
   },
   {
     slug: "blog",
-    title: "Notes from the booth",
-    accent: "notes",
+    headline: { before: "Notes from the", accent: "booth" },
     body: "Field notes on lighting a laptop camera, posing four people into one frame, and keeping a long-distance ritual alive. New entries land here as the booths ship.",
     action: { label: "Back to the landing page", href: "/" },
   },
   {
     slug: "contact",
-    title: "Tell us what to build next",
-    accent: "next",
+    headline: { before: "Tell us what to build", accent: "next" },
     body: "Bug reports, frame requests, and accessibility notes all reach the same inbox. Write to hello@snapbooth.example and include your browser and the booth you were running.",
     action: { label: "Back to the landing page", href: "/" },
   },

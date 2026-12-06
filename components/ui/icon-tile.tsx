@@ -3,10 +3,10 @@ import type { Tone } from "@/types";
 import { cn } from "@/lib/utils";
 
 const toneClass: Record<Tone, string> = {
-  pink: "bg-tone-pink text-ink",
-  taupe: "bg-tone-taupe text-ink",
-  maroon: "bg-tone-maroon text-brand-soft",
-  noir: "bg-tone-noir text-tone-pink",
+  pink: "border-brand/40 text-brand",
+  taupe: "border-line-strong text-ink-soft",
+  maroon: "border-ink text-ink",
+  noir: "border-ink bg-ink text-paper",
 };
 
 type IconTileProps = {
@@ -19,13 +19,13 @@ export function IconTile({ icon: Icon, tone, className }: IconTileProps) {
   return (
     <span
       className={cn(
-        "grid size-11 shrink-0 place-items-center rounded-xl border border-ink/35",
+        "grid size-12 shrink-0 place-items-center rounded-none border",
         toneClass[tone],
         className,
       )}
       aria-hidden="true"
     >
-      <Icon className="size-5" strokeWidth={1.8} />
+      <Icon className="size-5" strokeWidth={1.2} />
     </span>
   );
 }

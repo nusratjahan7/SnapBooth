@@ -8,8 +8,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import type { Step } from "@/types";
 import { STEPS } from "@/lib/content";
-import { IconTile } from "@/components/ui/icon-tile";
-import { Reveal, RevealItem } from "@/components/ui/reveal";
+import { Reveal } from "@/components/ui/reveal";
 import { SectionHeading } from "@/components/ui/section-heading";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -22,18 +21,26 @@ const ICONS: Record<string, LucideIcon> = {
 function StepCard({ step, index }: { step: Step; index: number }) {
   const Icon = ICONS[step.id] ?? ImageIcon;
   return (
-    <RevealItem className="flex h-full flex-col rounded-card border border-ink/70 bg-white p-6 sm:p-7">
-      <div className="flex items-center justify-between">
-        <IconTile icon={Icon} tone={step.tone} />
-        <span className="font-display text-3xl font-semibold text-line-strong">
-          {String(index + 1).padStart(2, "0")}
-        </span>
+    <Reveal delay={index * 90} className="h-full">
+      <div className="flex h-full flex-col">
+        <div className="flex items-baseline gap-3 border-b border-line pb-4">
+          <span className="font-display text-5xl leading-none font-light text-brand">
+            {String(index + 1).padStart(2, "0")}
+          </span>
+          <Icon
+            className="size-5 shrink-0 text-ink-soft"
+            strokeWidth={1.2}
+            aria-hidden="true"
+          />
+        </div>
+        <h3 className="mt-6 font-display text-xl leading-tight font-medium tracking-[0.06em] uppercase">
+          {step.title}
+        </h3>
+        <p className="mt-3 text-sm leading-relaxed text-ink-soft">
+          {step.body}
+        </p>
       </div>
-      <h3 className="mt-5 text-xl font-semibold">{step.title}</h3>
-      <p className="mt-2.5 text-[0.95rem] leading-relaxed text-ink-soft">
-        {step.body}
-      </p>
-    </RevealItem>
+    </Reveal>
   );
 }
 
@@ -42,9 +49,9 @@ export function HowItWorksSection() {
     <section
       id="how-it-works"
       aria-labelledby="how-heading"
-      className="scroll-mt-24 py-16 sm:py-20 lg:py-24"
+      className="scroll-mt-24 border-t border-line bg-surface py-16 sm:py-20 lg:py-28"
     >
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
         <SectionHeading
           id="how-heading"
           title="How it"
@@ -52,11 +59,11 @@ export function HowItWorksSection() {
           subtitle="Four steps between opening the tab and holding the strip. Nothing to install, nothing to sign up for."
         />
 
-        <Reveal className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-14 grid gap-10 sm:grid-cols-2 sm:gap-x-12 lg:grid-cols-4">
           {STEPS.map((step, index) => (
             <StepCard key={step.id} step={step} index={index} />
           ))}
-        </Reveal>
+        </div>
       </div>
     </section>
   );

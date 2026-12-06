@@ -22,17 +22,17 @@ export function Portrait({ variant, className }: PortraitProps) {
       aria-hidden="true"
       preserveAspectRatio="xMidYMid slice"
     >
-      <rect width="72" height="84" fill="#ded8ca" />
-      <path d="M4 84c2-13 14-20 32-20s30 7 32 20Z" fill="#2a2724" />
-      <path d="M26 55h20v12H26Z" fill="#cfbfae" />
-      <path d={HAIR[variant]} fill="#1b1916" />
-      <circle cx="36" cy="42" r="13" fill="#dccbb9" />
-      <path d={HAIR[variant]} fill="#1b1916" opacity="0.96" />
-      <circle cx="31" cy="42" r="1.6" fill="#1b1916" />
-      <circle cx="41" cy="42" r="1.6" fill="#1b1916" />
+      <rect width="72" height="84" fill="#f1ddd0" />
+      <path d="M4 84c2-13 14-20 32-20s30 7 32 20Z" fill="#9c5a3c" />
+      <path d="M26 55h20v12H26Z" fill="#f6f1ea" />
+      <path d={HAIR[variant]} fill="#2a2724" />
+      <circle cx="36" cy="42" r="13" fill="#f6f1ea" />
+      <path d={HAIR[variant]} fill="#2a2724" opacity="0.94" />
+      <circle cx="31" cy="42" r="1.6" fill="#2a2724" />
+      <circle cx="41" cy="42" r="1.6" fill="#2a2724" />
       <path
         d="M33 49c2 1.6 4 1.6 6 0"
-        stroke="#1b1916"
+        stroke="#2a2724"
         strokeWidth="1.3"
         strokeLinecap="round"
         fill="none"

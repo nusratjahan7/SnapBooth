@@ -15,18 +15,20 @@ export function SectionPlaceholder({ slug }: SectionPlaceholderProps) {
   }
 
   return (
-    <section className="mx-auto flex min-h-[62vh] max-w-3xl flex-col justify-center px-4 py-20 sm:px-6">
-      <p className="text-xs font-semibold tracking-[0.16em] text-ink-soft uppercase">
+    <section className="mx-auto flex min-h-[62vh] max-w-3xl flex-col justify-center px-4 py-20 sm:px-6 lg:px-10">
+      <p className="text-[0.62rem] font-semibold tracking-[0.3em] text-ink-soft uppercase">
         Coming in the next module
       </p>
-      <h1 className="mt-3 text-[clamp(2.1rem,5.6vw,3.4rem)] leading-[1.04] font-semibold">
-        {page.title.replace(page.accent, "")}{" "}
-        <span className="accent-word">{page.accent}</span>
+      <h1 className="mt-5 text-[clamp(1.9rem,5vw,3.1rem)] leading-[1.14] font-medium uppercase tracking-[0.14em]">
+        {page.headline.before}{" "}
+        <span className="accent-word text-[1.5em] tracking-normal normal-case">
+          {page.headline.accent}
+        </span>
       </h1>
-      <p className="mt-5 max-w-[52ch] text-base leading-relaxed text-ink-soft sm:text-lg">
+      <p className="mt-6 max-w-[52ch] font-display text-lg leading-[1.6] text-ink-soft italic sm:text-xl">
         {page.body}
       </p>
-      <div className="mt-8">
+      <div className="mt-9">
         <Button asChild variant="secondary" size="lg">
           <Link href={page.action.href}>
             {page.action.label}

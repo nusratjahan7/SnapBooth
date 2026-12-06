@@ -30,6 +30,19 @@ export type LocationPin = {
   id: string;
   city: string;
   region: string;
-  position: { x: number; y: number };
   avatar: "short-hair" | "curls" | "waves" | "bun";
+};
+
+export type FaqItem = {
+  id: string;
+  question: string;
+  answer: string;
+};
+
+export type BoothStyle = {
+  id: string;
+  label: string;
+  caption: string;
+  src: string;
+  alt: string;
 };

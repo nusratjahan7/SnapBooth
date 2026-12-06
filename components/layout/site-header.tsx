@@ -19,30 +19,37 @@ export function SiteHeader() {
   }, [pathname]);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line/80 bg-paper/85 backdrop-blur-md">
-      <div className="mx-auto flex h-[68px] max-w-7xl items-center justify-between gap-4 px-4 sm:h-[76px] sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur-md">
+      <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-6 px-4 sm:px-6 lg:px-10">
         <Logo />
 
         <nav aria-label="Primary" className="hidden lg:block">
-          <ul className="flex items-center gap-1">
+          <ul className="flex items-center gap-8">
             {NAV_LINKS.map((link) => (
               <li key={link.href}>
                 <Link
                   href={link.href}
                   aria-current={pathname === link.href ? "page" : undefined}
                   className={cn(
-                    "inline-flex h-10 items-center rounded-full px-3.5 text-sm font-medium text-ink/80 transition-colors hover:bg-ink/5 hover:text-ink",
-                    pathname === link.href && "bg-ink/5 text-ink",
+                    "relative inline-flex h-10 items-center text-[0.66rem] font-semibold tracking-[0.22em] text-ink-soft uppercase transition-colors hover:text-ink",
+                    pathname === link.href && "text-ink",
                   )}
                 >
                   {link.label}
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "absolute inset-x-0 bottom-1.5 h-px origin-left scale-x-0 bg-ink transition-transform duration-300",
+                      pathname === link.href && "scale-x-100",
+                    )}
+                  />
                 </Link>
               </li>
             ))}
           </ul>
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           <Button asChild size="md" className="hidden sm:inline-flex">
             <Link href={SITE.entryHref}>
               <Camera aria-hidden="true" />
@@ -54,37 +61,37 @@ export function SiteHeader() {
             <Dialog.Trigger asChild>
               <button
                 type="button"
-                className="grid size-11 place-items-center rounded-full border border-line-strong bg-white text-ink transition-colors hover:border-ink/40 lg:hidden"
+                className="grid size-11 place-items-center border border-line-strong text-ink transition-colors hover:border-ink lg:hidden"
                 aria-label="Open menu"
               >
-                <Menu className="size-5" aria-hidden="true" />
+                <Menu className="size-5" strokeWidth={1.4} aria-hidden="true" />
               </button>
             </Dialog.Trigger>
             <Dialog.Portal>
               <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/40 backdrop-blur-sm" />
-              <Dialog.Content className="fixed inset-x-3 top-3 z-50 rounded-card border border-line-strong bg-paper p-5 shadow-lift focus:outline-none">
+              <Dialog.Content className="fixed inset-x-0 top-0 z-50 border-b border-line bg-paper px-5 pt-5 pb-8 shadow-lift focus:outline-none">
                 <div className="flex items-center justify-between">
-                  <Dialog.Title className="font-display text-lg font-semibold">
+                  <Dialog.Title className="text-[0.7rem] font-semibold tracking-[0.28em] text-ink uppercase">
                     Menu
                   </Dialog.Title>
                   <Dialog.Close asChild>
                     <button
                       type="button"
-                      className="grid size-10 place-items-center rounded-full border border-line-strong bg-white"
+                      className="grid size-10 place-items-center border border-line-strong text-ink"
                       aria-label="Close menu"
                     >
-                      <X className="size-4" aria-hidden="true" />
+                      <X className="size-4" strokeWidth={1.4} aria-hidden="true" />
                     </button>
                   </Dialog.Close>
                 </div>
 
-                <nav aria-label="Mobile" className="mt-4">
+                <nav aria-label="Mobile" className="mt-6">
                   <ul className="flex flex-col">
                     {NAV_LINKS.map((link) => (
                       <li key={link.href}>
                         <Link
                           href={link.href}
-                          className="flex h-12 items-center justify-between border-b border-line text-base font-medium"
+                          className="flex h-14 items-center justify-between border-b border-line font-display text-xl tracking-[0.06em] uppercase"
                         >
                           {link.label}
                         </Link>
@@ -93,7 +100,7 @@ export function SiteHeader() {
                   </ul>
                 </nav>
 
-                <Button asChild size="lg" className="mt-5 w-full">
+                <Button asChild size="lg" className="mt-6 w-full">
                   <Link href={SITE.entryHref}>
                     <Camera aria-hidden="true" />
                     Open the booth

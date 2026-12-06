@@ -20,20 +20,24 @@ export function SectionHeading({
   return (
     <div
       className={cn(
-        "flex flex-col gap-4",
+        "flex flex-col gap-5",
         align === "center" ? "items-center text-center" : "items-start text-left",
         className,
       )}
     >
       <h2
         id={id}
-        className="text-[clamp(2rem,5.4vw,3.5rem)] leading-[1.05] font-semibold"
+        className="text-[clamp(1.9rem,4.8vw,3.1rem)] leading-[1.12] font-medium uppercase tracking-[0.18em]"
       >
-        {title} <span className="accent-word">{accent}</span>
+        {title} <span className="accent-word text-[1.35em] tracking-normal">{accent}</span>
       </h2>
+      <span
+        aria-hidden="true"
+        className="h-px w-16 bg-line-strong"
+      />
       <p
         className={cn(
-          "max-w-[46ch] text-[clamp(1rem,2.2vw,1.25rem)] leading-relaxed text-ink-soft",
+          "max-w-[52ch] font-display text-[clamp(1.1rem,2.2vw,1.4rem)] leading-[1.5] text-ink-soft italic",
           align === "center" && "mx-auto",
         )}
       >

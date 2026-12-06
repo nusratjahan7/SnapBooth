@@ -1,4 +1,5 @@
 import { ClosingCta } from "@/components/landing/closing-cta";
+import { FaqSection } from "@/components/landing/faq-section";
 import { Hero } from "@/components/landing/hero";
 import { HowItWorksSection } from "@/components/landing/how-it-works-section";
 import { MeetSection } from "@/components/landing/meet-section";
@@ -11,6 +12,7 @@ export default function HomePage() {
       <MeetSection />
       <HowItWorksSection />
       <UseCasesSection />
+      <FaqSection />
       <ClosingCta />
     </>
   );

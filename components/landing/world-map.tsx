@@ -26,11 +26,12 @@ export function WorldMap({ className, routeFrom, routeTo }: WorldMapProps) {
           d={`M${routeFrom[0]} ${routeFrom[1]} Q ${(routeFrom[0] + routeTo[0]) / 2} ${
             Math.min(routeFrom[1], routeTo[1]) - 16
           } ${routeTo[0]} ${routeTo[1]}`}
-          stroke="#ef2957"
-          strokeWidth="0.7"
-          strokeDasharray="2.2 2.6"
+          stroke="currentColor"
+          className="text-brand"
+          strokeWidth="0.6"
+          strokeDasharray="2.4 2.8"
           strokeLinecap="round"
-          opacity="0.8"
+          opacity="0.7"
         />
       ) : null}
     </svg>

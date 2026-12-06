@@ -30,7 +30,7 @@ export type LocationPin = {
   id: string;
   city: string;
   region: string;
-  avatar: "short-hair" | "curls" | "waves" | "bun";
+  photo: string;
 };
 
 export type FaqItem = {

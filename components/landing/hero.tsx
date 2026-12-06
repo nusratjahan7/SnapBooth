@@ -16,13 +16,13 @@ export function Hero() {
   return (
     <section aria-labelledby="hero-heading" className="relative overflow-hidden">
       <WorldMap
-        className="pointer-events-none absolute top-[78%] right-[-30%] h-[320px] w-[520px] -translate-y-1/2 text-line-strong opacity-40 sm:top-[62%] sm:right-[-10%] sm:h-[460px] sm:w-[720px] lg:top-1/2 lg:right-[-4%] lg:h-[560px] lg:w-[820px]"
+        className="pointer-events-none absolute top-[62%] right-[-6%] h-[220px] w-[320px] -translate-y-1/2 text-line-strong opacity-40 sm:top-[62%] sm:right-[-10%] sm:h-[460px] sm:w-[720px] lg:top-1/2 lg:right-[-4%] lg:h-[560px] lg:w-[820px]"
         routeFrom={[112, 44]}
         routeTo={[198, 62]}
       />
 
-      <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-4 pt-16 pb-20 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)] lg:gap-10 lg:px-10 lg:pt-24 lg:pb-28">
-        <div className="relative z-10 max-w-[40rem]">
+      <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 pt-10 pb-16 sm:px-6 sm:pt-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)] lg:gap-10 lg:px-10 lg:pt-16 lg:pb-20">
+        <div className="relative z-10 max-w-[44rem]">
           <p className="eyebrow inline-flex items-center gap-3">
             <span aria-hidden="true" className="h-px w-8 bg-line-strong" />
             {HERO.eyebrow}
@@ -30,20 +30,20 @@ export function Hero() {
 
           <h1
             id="hero-heading"
-            className="mt-7 text-[clamp(2.3rem,6.4vw,4.5rem)] leading-[1.02] font-medium uppercase tracking-[0.12em]"
+            className="mt-5 text-[clamp(2rem,5vw,3.6rem)] leading-[1.08] font-medium uppercase tracking-[0.08em]"
           >
             {HERO.headline.before}{" "}
-            <span className="accent-word text-[1.5em] tracking-normal normal-case">
+            <span className="accent-word text-[1.25em] tracking-normal normal-case">
               {HERO.headline.accent}
             </span>{" "}
             {HERO.headline.after}
           </h1>
 
-          <p className="mt-7 max-w-[42ch] font-display text-[clamp(1.15rem,2.4vw,1.4rem)] leading-[1.55] text-ink-soft italic">
+          <p className="mt-5 max-w-[44ch] font-display text-[clamp(1.1rem,2.2vw,1.3rem)] leading-[1.55] text-ink-soft italic">
             {HERO.body}
           </p>
 
-          <div className="mt-10 flex flex-wrap items-center gap-4">
+          <div className="mt-8 flex flex-wrap items-center gap-4">
             <Button asChild size="lg">
               <Link href={HERO.primaryCta.href}>
                 <Camera aria-hidden="true" />
@@ -58,7 +58,7 @@ export function Hero() {
             </Button>
           </div>
 
-          <dl className="mt-12 grid max-w-lg grid-cols-3 gap-x-4 gap-y-5 border-t border-line pt-7 sm:mt-14 sm:gap-6 sm:pt-8">
+          <dl className="mt-9 grid max-w-lg grid-cols-3 gap-x-4 gap-y-4 border-t border-line pt-6 sm:mt-10 sm:gap-6 sm:pt-7">
             {PROOF.map((item) => (
               <div key={item.term}>
                 <dt className="text-[0.6rem] font-semibold tracking-[0.18em] uppercase sm:text-[0.66rem] sm:tracking-[0.22em]">
@@ -73,20 +73,20 @@ export function Hero() {
         </div>
 
         <div className="relative z-0 mx-auto w-full max-w-[420px] lg:max-w-none">
-          <div className="relative mx-auto w-full max-w-[224px] pt-12 pb-2 sm:max-w-[280px]">
+          <div className="relative mx-auto w-full max-w-[236px] pt-8 pb-2 sm:max-w-[288px] lg:max-w-[320px] lg:pt-10">
             <BoothDevice />
 
             {LOCATION_PINS[0] ? (
               <PinCard
                 pin={LOCATION_PINS[0]}
-                className="top-0 -left-6 float-pin motion-reduce:animate-none sm:-top-1 sm:-left-10"
+                className="top-0 -left-8 float-pin motion-reduce:animate-none sm:-top-2 sm:-left-16 lg:-top-4 lg:-left-28"
               />
             ) : null}
 
             {LOCATION_PINS[1] ? (
               <PinCard
                 pin={LOCATION_PINS[1]}
-                className="bottom-2 -right-8 float-pin [animation-delay:1.6s] motion-reduce:animate-none sm:bottom-4 sm:-right-8"
+                className="bottom-0 -right-10 float-pin [animation-delay:1.6s] motion-reduce:animate-none sm:bottom-2 sm:-right-16 lg:bottom-4 lg:-right-28"
               />
             ) : null}
           </div>

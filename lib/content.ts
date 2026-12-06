@@ -150,16 +150,16 @@ export const FAQS: FaqItem[] = [
 
 export const LOCATION_PINS: LocationPin[] = [
   {
-    id: "porto",
-    city: "Porto",
-    region: "Portugal",
-    avatar: "short-hair",
+    id: "toronto",
+    city: "Toronto",
+    region: "Canada",
+    photo: "/assets/boy.jpeg",
   },
   {
-    id: "seoul",
-    city: "Seoul",
-    region: "South Korea",
-    avatar: "waves",
+    id: "sydney",
+    city: "Sydney",
+    region: "Australia",
+    photo: "/assets/girl.jpeg",
   },
 ];
 

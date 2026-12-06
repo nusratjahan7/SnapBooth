@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import { SectionPlaceholder } from "@/components/layout/section-placeholder";
+import { BoothWizard } from "@/components/booths/booth-wizard";
 
 export const metadata: Metadata = {
   title: "Booths",
-  description: "Solo, Duo, and Squad booths for taking strips together.",
+  description:
+    "Choose a layout, design a frame, and build a photo strip in your browser.",
 };
 
 export default function BoothsPage() {
-  return <SectionPlaceholder slug="booths" />;
+  return <BoothWizard />;
 }

@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-body);
+  --font-display: var(--font-display-face);
+  --font-accent: var(--font-accent-face);
+
+  --color-paper: #e8d8c4;
+  --color-surface: #f3e6d3;
+  --color-surface-pink: #fdd2dc;
+  --color-ink: #370101;
+  --color-ink-soft: #6d2932;
+  --color-line: #ddcab3;
+  --color-line-strong: #c7b7a3;
+  --color-brand: #561c24;
+  --color-brand-soft: #fdd2dc;
+
+  --color-tone-pink: #fdd2dc;
+  --color-tone-taupe: #c7b7a3;
+  --color-tone-maroon: #561c24;
+  --color-tone-noir: #370101;
+
+  --radius-card: 1.75rem;
+
+  --shadow-lift: 0 18px 40px -24px rgb(55 1 1 / 0.4);
+  --shadow-strip: 0 26px 60px -22px rgb(55 1 1 / 0.55);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background-color: var(--color-brand);
+    color: var(--color-brand-soft);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-brand);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+
+  .on-dark :focus-visible {
+    outline-color: var(--color-brand-soft);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+    letter-spacing: -0.03em;
+  }
+}
+
+@layer utilities {
+  .grid-paper {
+    background-color: var(--color-paper);
+    background-image:
+      linear-gradient(to right, var(--grid-major) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px),
+      linear-gradient(to right, var(--grid-minor) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid-minor) 1px, transparent 1px);
+    background-size:
+      160px 160px,
+      160px 160px,
+      40px 40px,
+      40px 40px;
+    --grid-major: rgb(109 41 50 / 0.13);
+    --grid-minor: rgb(109 41 50 / 0.06);
+  }
+
+  .accent-word {
+    font-family: var(--font-accent);
+    color: var(--color-brand);
+    font-style: italic;
+    letter-spacing: -0.01em;
+    font-weight: 400;
+    line-height: 0.9;
+  }
+
+  .shadow-card {
+    box-shadow: 0 1px 0 0 rgb(55 1 1 / 0.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

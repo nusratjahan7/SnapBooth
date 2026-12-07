@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ExperienceStep } from "@/components/booths/experience-step";
 import { FrameStep } from "@/components/booths/frame-step";
+import { CaptureStep } from "@/components/booths/capture-step";
 import { STEP_IDS, useBoothStore } from "@/lib/strip/booth-store";
 import { cn } from "@/lib/utils";
 
@@ -21,12 +22,19 @@ const STEP_META = [
     description:
       "Give the strip its paper, its color, and its finish. The preview updates as you go.",
   },
+  {
+    label: "Capture",
+    title: "Take your shots",
+    description:
+      "Say cheese. The camera counts you down and takes every shot for the strip in one go.",
+  },
 ] as const;
 
 export function BoothWizard() {
   const step = useBoothStore((s) => s.step);
   const layout = useBoothStore((s) => s.layout);
   const frame = useBoothStore((s) => s.frame);
+  const shots = useBoothStore((s) => s.shots);
   const next = useBoothStore((s) => s.next);
   const back = useBoothStore((s) => s.back);
   const goTo = useBoothStore((s) => s.goTo);
@@ -52,8 +60,9 @@ export function BoothWizard() {
   const canAdvance = useMemo(() => {
     if (step === 0) return layout !== null;
     if (step === 1) return frame !== null;
+    if (step === 2) return shots.length > 0;
     return false;
-  }, [step, layout, frame]);
+  }, [step, layout, frame, shots.length]);
 
   const isLast = step === STEP_IDS.length - 1;
   const meta = STEP_META[step] ?? STEP_META[0];
@@ -160,7 +169,13 @@ export function BoothWizard() {
         key={step}
         className="animate-[step-in_0.45s_cubic-bezier(0.22,1,0.36,1)] motion-reduce:animate-none"
       >
-        {step === 0 ? <ExperienceStep /> : <FrameStep />}
+        {step === 0 ? (
+          <ExperienceStep />
+        ) : step === 1 ? (
+          <FrameStep />
+        ) : (
+          <CaptureStep />
+        )}
       </div>
 
       <div className="mt-12 flex flex-col-reverse items-stretch gap-3 border-t border-line pt-6 sm:flex-row sm:items-center sm:justify-between">

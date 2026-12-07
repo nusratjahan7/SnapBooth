@@ -102,8 +102,8 @@ export const FRAMES: readonly StripFrame[] = [
     layout: "classic",
     src: "/frames-opt/ClassicStrip/frame4.svg",
     aspect: 0.33333,
-    shots: 8,
-    windows: [{ x: 19.4, y: 9.3, w: 33.3, h: 21.1 }, { x: 49.3, y: 9.3, w: 33.3, h: 21.1 }, { x: 19.9, y: 28.7, w: 32.7, h: 20.9 }, { x: 49.4, y: 28.7, w: 32.7, h: 20.9 }, { x: 19.4, y: 48.6, w: 33.3, h: 21.1 }, { x: 49.3, y: 48.6, w: 33.3, h: 21.1 }, { x: 19.9, y: 68.0, w: 32.7, h: 20.9 }, { x: 49.4, y: 68.0, w: 32.7, h: 20.9 }],
+    shots: 4,
+    windows: [{ x: 25.0, y: 9.361, w: 51.583, h: 17.222 }, { x: 25.0, y: 27.833, w: 51.583, h: 17.222 }, { x: 25.0, y: 46.528, w: 51.583, h: 17.139 }, { x: 25.0, y: 65.056, w: 51.583, h: 17.111 }],
   },
   {
     id: "classic-frame5",
@@ -112,7 +112,7 @@ export const FRAMES: readonly StripFrame[] = [
     src: "/frames-opt/ClassicStrip/frame5.svg",
     aspect: 0.33333,
     shots: 3,
-    windows: [{ x: 15.3, y: 12.3, w: 69.4, h: 21.8 }, { x: 15.3, y: 35.9, w: 69.4, h: 21.8 }, { x: 15.3, y: 59.5, w: 69.4, h: 21.8 }],
+    windows: [{ x: 17.75, y: 12.75, w: 64.417, h: 20.778 }, { x: 17.75, y: 36.306, w: 64.417, h: 20.806 }, { x: 17.75, y: 59.889, w: 64.417, h: 20.778 }],
   },
   {
     id: "classic-frame6",

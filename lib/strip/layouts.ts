@@ -1,4 +1,9 @@
-import type { BoothMode, StripLayout, StripLayoutId } from "@/lib/strip/types";
+import type {
+  BoothMode,
+  StripLayout,
+  StripLayoutId,
+  TogetherLayoutId,
+} from "@/lib/strip/types";
 
 export const LAYOUTS: readonly StripLayout[] = [
   {
@@ -33,6 +38,35 @@ export const LAYOUTS: readonly StripLayout[] = [
   },
 ];
 
+/**
+ * Multi-camera layouts. Each shot cell is itself split between every guest, so
+ * the same layout works for a 2-person Duo and a 4-person Squad.
+ */
+export const TOGETHER_LAYOUTS: readonly StripLayout[] = [
+  {
+    id: "duo-strip",
+    name: "Duo Strip",
+    tagline: "Two of you, one strip",
+    description:
+      "Four stacked shots, each split screen between the two cameras.",
+    shots: 4,
+    columns: 1,
+    rows: 4,
+    mode: "together",
+  },
+  {
+    id: "squad-grid",
+    name: "Squad Grid",
+    tagline: "Everyone in frame",
+    description:
+      "Four square shots, each a grid of every camera in the room.",
+    shots: 4,
+    columns: 2,
+    rows: 2,
+    mode: "together",
+  },
+];
+
 export const BOOTH_MODES: readonly BoothMode[] = [
   {
     id: "duo",
@@ -52,5 +86,21 @@ export const BOOTH_MODES: readonly BoothMode[] = [
 
 export function getLayout(id: StripLayoutId | null): StripLayout | null {
   if (!id) return null;
-  return LAYOUTS.find((layout) => layout.id === id) ?? null;
+  return (
+    LAYOUTS.find((layout) => layout.id === id) ??
+    TOGETHER_LAYOUTS.find((layout) => layout.id === id) ??
+    null
+  );
+}
+
+export function getTogetherLayout(
+  id: TogetherLayoutId | null,
+): StripLayout | null {
+  if (!id) return null;
+  return TOGETHER_LAYOUTS.find((layout) => layout.id === id) ?? null;
+}
+
+/** Duo rooms get the split strip; Squad rooms get the camera grid. */
+export function togetherLayoutForCapacity(capacity: number): StripLayout {
+  return capacity <= 2 ? TOGETHER_LAYOUTS[0]! : TOGETHER_LAYOUTS[1]!;
 }

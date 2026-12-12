@@ -63,6 +63,8 @@ export type JoinAck =
       selfId: string;
       participant: RoomParticipant;
       room: RoomSnapshot;
+      /** Present when a capture was already running as this socket joined. */
+      capture?: CaptureStartedEvent;
     }
   | { ok: false; reason: JoinFailureReason; capacity?: number };
 
@@ -71,6 +73,27 @@ export type CreateAck =
   | { ok: false; reason: string };
 
 export type TimeSyncAck = { t0: number; t1: number; serverTime: number };
+
+export type CaptureStartPayload = {
+  shots: number;
+  leadMs: number;
+  intervalMs: number;
+};
+
+export type CaptureStartAck =
+  | { ok: true; startAt: number }
+  | { ok: false; reason: string };
+
+/**
+ * The only multi-camera capture data that crosses the signaling service: a
+ * server-synced start time and the roster snapshot. Frames stay peer-to-peer.
+ */
+export type CaptureStartedEvent = {
+  startAt: number;
+  shots: number;
+  intervalMs: number;
+  participants: RoomParticipant[];
+};
 
 export type RoomCreatePayload = { capacity?: number; name?: string };
 export type RoomJoinPayload = { code: string; clientId: string; name?: string };
@@ -93,6 +116,10 @@ export interface ClientToServerEvents {
   "room:leave": (ack?: (result: { ok: true }) => void) => void;
   "peer:ready": (payload: ReadyPayload) => void;
   "signal": (payload: SignalPayload) => void;
+  "capture:start": (
+    payload: CaptureStartPayload,
+    ack: (result: CaptureStartAck) => void,
+  ) => void;
   "time:sync": (
     payload: { t0: number },
     ack: (result: TimeSyncAck) => void,
@@ -105,6 +132,7 @@ export interface ServerToClientEvents {
   "peer:ready": (payload: PeerReadyEvent) => void;
   "room:state": (room: RoomSnapshot) => void;
   "signal": (payload: SignalEvent) => void;
+  "capture:started": (event: CaptureStartedEvent) => void;
   /** Another socket took this client id; stop reconnecting. */
   "session:replaced": () => void;
 }

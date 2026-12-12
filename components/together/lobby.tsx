@@ -7,12 +7,16 @@ import {
   Check,
   Copy,
   Crown,
+  Download,
   Loader2,
   LogOut,
+  Play,
+  RotateCcw,
   Users,
   WifiOff,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { togetherLayoutForCapacity } from "@/lib/strip/layouts";
 import { useTogetherRoom } from "@/lib/together/use-together-room";
 import { cn } from "@/lib/utils";
 
@@ -32,8 +36,11 @@ export function Lobby({ code }: LobbyProps) {
     remoteStreams,
     ready,
     roundTripMs,
+    capture,
     toggleReady,
     retryCamera,
+    startCapture,
+    retakeCapture,
   } = room;
 
   const [link, setLink] = useState(`/r/${code}`);
@@ -58,10 +65,14 @@ export function Lobby({ code }: LobbyProps) {
   const leave = () => router.push("/booths");
 
   const kind = capacity <= 2 ? "Duo booth" : "Squad booth";
+  const layout = togetherLayoutForCapacity(capacity);
+  const isHost = selfId !== null && hostId === selfId;
   const host = participants.find((entry) => entry.id === hostId);
   const readyCount = participants.filter((entry) => entry.ready).length;
   const openSeats = Math.max(0, capacity - participants.length);
   const live = status === "joined" || status === "opening-camera";
+  const skewOverBudget =
+    capture.skewMs !== null && capture.skewMs > 150;
   const subtitle =
     status === "joined"
       ? `${participants.length} of ${capacity} here · ${readyCount} ready`
@@ -150,6 +161,29 @@ export function Lobby({ code }: LobbyProps) {
               </div>
             ) : null}
 
+            {status === "joined" && !localStream ? (
+              <div
+                role="status"
+                className="mb-4 border border-line-strong bg-surface px-4 py-3 text-xs leading-relaxed text-ink-soft"
+              >
+                <p>
+                  <strong className="font-semibold text-ink">Camera off.</strong>{" "}
+                  You can still see everyone, and your cells will use a
+                  placeholder avatar.{" "}
+                  <button
+                    type="button"
+                    onClick={retryCamera}
+                    className="underline decoration-line-strong underline-offset-4 hover:text-ink"
+                  >
+                    Try camera again
+                  </button>
+                </p>
+                {error ? (
+                  <p className="mt-1 text-[0.68rem] text-ink-soft/90">{error}</p>
+                ) : null}
+              </div>
+            ) : null}
+
             <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {participants.map((participant) => {
                 const isSelf = participant.id === selfId;
@@ -168,6 +202,7 @@ export function Lobby({ code }: LobbyProps) {
                         stream={stream}
                         mirrored={isSelf}
                         name={participant.name}
+                        cameraOff={isSelf && live && !localStream}
                       />
 
                       <span className="absolute top-2 left-2 max-w-[70%] truncate bg-ink/85 px-2 py-1 text-[0.5rem] font-semibold tracking-[0.18em] text-paper uppercase">
@@ -231,6 +266,174 @@ export function Lobby({ code }: LobbyProps) {
                 </li>
               ))}
             </ul>
+
+            <div className="mt-6 border border-line">
+              <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+                <span className="text-[0.56rem] font-semibold tracking-[0.26em] text-ink-soft uppercase">
+                  Capture
+                </span>
+                <span className="text-[0.54rem] font-semibold tracking-[0.16em] text-ink-soft uppercase">
+                  {layout.name} · {layout.shots} shots
+                </span>
+              </div>
+
+              <div className="p-4">
+                {capture.error ? (
+                  <p role="alert" className="mb-3 text-sm text-brand">
+                    {capture.error}
+                  </p>
+                ) : null}
+
+                {capture.phase === "idle" ? (
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <p className="max-w-[48ch] text-sm leading-relaxed text-ink-soft">
+                      The host broadcasts one server-synced start time. Every
+                      camera grabs its own frame at that instant, then the strip
+                      is composed on each device from the same bytes.
+                    </p>
+                    {isHost ? (
+                      <Button
+                        type="button"
+                        onClick={startCapture}
+                        disabled={status !== "joined"}
+                      >
+                        <Play aria-hidden="true" />
+                        Start countdown
+                      </Button>
+                    ) : (
+                      <span className="text-[0.56rem] font-semibold tracking-[0.18em] text-ink-soft uppercase">
+                        Waiting for the host
+                      </span>
+                    )}
+                  </div>
+                ) : null}
+
+                {capture.phase === "waiting" ? (
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <p className="max-w-[52ch] text-sm leading-relaxed text-ink-soft">
+                      You joined after this capture started, so this strip
+                      doesn&apos;t include you. Ask the host to retake.
+                    </p>
+                    {isHost ? (
+                      <Button type="button" onClick={retakeCapture}>
+                        <RotateCcw aria-hidden="true" />
+                        Retake with everyone
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {capture.phase === "countdown" ? (
+                  <div className="flex flex-wrap items-center gap-5">
+                    <div className="grid size-24 shrink-0 place-items-center border border-ink bg-ink text-paper">
+                      <span
+                        key={capture.countdown ?? "go"}
+                        className="font-display text-4xl leading-none tabular-nums"
+                      >
+                        {capture.countdown ?? "GO"}
+                      </span>
+                    </div>
+                    <div>
+                      <p className="text-[0.56rem] font-semibold tracking-[0.22em] text-ink-soft uppercase">
+                        Shot {Math.min(capture.shotIndex + 1, capture.shotCount)}{" "}
+                        of {capture.shotCount}
+                      </p>
+                      <p className="mt-1.5 max-w-[44ch] text-sm leading-relaxed text-ink-soft">
+                        Hold still — every device captures on the same server
+                        tick, then shares its frame peer to peer.
+                      </p>
+                    </div>
+                  </div>
+                ) : null}
+
+                {capture.phase === "composing" ? (
+                  <p
+                    role="status"
+                    className="flex items-center gap-2 text-[0.58rem] font-semibold tracking-[0.18em] text-ink-soft uppercase"
+                  >
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                    Composing the combined strip…
+                  </p>
+                ) : null}
+
+                {capture.phase === "complete" ? (
+                  <div className="space-y-4">
+                    {capture.stripUrl ? (
+                      <div className="mx-auto w-full max-w-[240px] border border-line-strong bg-paper p-2 shadow-strip">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={capture.stripUrl}
+                          alt="Combined booth strip"
+                          className="block w-full"
+                        />
+                      </div>
+                    ) : null}
+
+                    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[0.56rem] font-semibold tracking-[0.16em] uppercase">
+                      <span
+                        className={cn(
+                          "tabular-nums",
+                          skewOverBudget ? "text-brand" : "text-ink-soft",
+                        )}
+                      >
+                        Capture skew{" "}
+                        <strong className="text-ink">
+                          {capture.skewMs ?? 0} ms
+                        </strong>
+                        {skewOverBudget ? " · over 150 ms" : ""}
+                      </span>
+                      <span className="text-ink-soft">
+                        {capture.failures === 0
+                          ? "All frames arrived"
+                          : `${capture.failures} frame${
+                              capture.failures === 1 ? "" : "s"
+                            } missing`}
+                      </span>
+                      <span className="text-ink-soft">
+                        {capture.shotCount} shots ·{" "}
+                        {capture.included ? "you're in it" : "you're not in this one"}
+                      </span>
+                    </div>
+
+                    {capture.failures > 0 || capture.missingSelf ? (
+                      <p
+                        role="alert"
+                        className="border border-brand bg-brand-soft px-3 py-2 text-xs leading-relaxed text-brand"
+                      >
+                        {capture.missingSelf
+                          ? "Your camera was off, so your cells use a placeholder."
+                          : "Some frames never arrived, so placeholders were used."}{" "}
+                        Retake to try again.
+                      </p>
+                    ) : null}
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {capture.stripUrl ? (
+                        <Button asChild variant="secondary">
+                          <a
+                            href={capture.stripUrl}
+                            download={`snapbooth-${layout.id}.png`}
+                          >
+                            <Download aria-hidden="true" />
+                            Save PNG
+                          </a>
+                        </Button>
+                      ) : null}
+                      {isHost ? (
+                        <Button type="button" onClick={retakeCapture}>
+                          <RotateCcw aria-hidden="true" />
+                          Retake
+                        </Button>
+                      ) : (
+                        <span className="text-[0.56rem] font-semibold tracking-[0.18em] text-ink-soft uppercase">
+                          Ask the host to retake
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            </div>
           </div>
 
           <aside className="space-y-4 lg:sticky lg:top-24">
@@ -329,12 +532,14 @@ type ParticipantVideoProps = {
   stream: MediaStream | null;
   mirrored: boolean;
   name: string;
+  cameraOff?: boolean;
 };
 
 function ParticipantVideo({
   stream,
   mirrored,
   name,
+  cameraOff = false,
 }: ParticipantVideoProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -367,7 +572,7 @@ function ParticipantVideo({
       <div className="grid aspect-[4/3] w-full place-items-center bg-ink/90 text-center">
         <span className="flex flex-col items-center gap-2 text-[0.54rem] font-semibold tracking-[0.22em] text-paper/70 uppercase">
           <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          {name} connecting
+          {cameraOff ? `${name} · camera off` : `${name} connecting`}
         </span>
       </div>
     );

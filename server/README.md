@@ -45,8 +45,18 @@ never enter the client bundle.
 - `GET /health` → `{ ok, rooms, media: false }`
 - `GET /ice` → `{ iceServers }`
 - Socket.IO events: `room:create`, `room:join`, `room:leave`, `peer:ready`,
-  `signal`, `time:sync`; server pushes `peer:joined`, `peer:left`, `peer:ready`,
-  `room:state`, `signal`.
+  `capture:start`, `signal`, `time:sync`; server pushes `peer:joined`,
+  `peer:left`, `peer:ready`, `room:state`, `capture:started`, `signal`.
+
+## Multi-camera capture
+
+The host emits `capture:start`. The server stamps one `startAt` with its own
+clock, snapshots the roster, and broadcasts only that timing metadata. Each
+browser captures at T0 + n·interval from its local video, encodes JPEG 0.9, and
+sends the bytes over WebRTC data channels; every device composes the combined
+strip locally. Frames never reach this service. A guest who joins while a
+capture is running gets the active capture in its join ack so the UI can say the
+round started before them.
 
 ## Identity and reconnects
 

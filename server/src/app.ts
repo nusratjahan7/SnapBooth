@@ -5,6 +5,8 @@ import {
   MIN_ROOM_CAPACITY,
   isValidRoomCode,
   normalizeRoomCode,
+  type CaptureStartAck,
+  type CaptureStartedEvent,
   type CreateAck,
   type JoinAck,
   type TimeSyncAck,
@@ -33,6 +35,8 @@ type SocketData = { roomCode?: string; clientId?: string };
 const HEALTH_PATH = "/health";
 const ICE_PATH = "/ice";
 const SWEEP_INTERVAL_MS = 60 * 1000;
+/** How long a capture stays "active" for people joining mid-round. */
+const CAPTURE_ACTIVE_GRACE_MS = 20 * 1000;
 
 function sendJson(
   response: ServerResponse,
@@ -66,6 +70,16 @@ function readCapacity(payload: unknown): number {
     }
   }
   return MAX_ROOM_CAPACITY;
+}
+
+function readInteger(
+  value: unknown,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(value)));
 }
 
 function readJoin(
@@ -232,11 +246,16 @@ export function createSignalingServer(
         .emit("peer:joined", { participant });
 
       const snapshot = rooms.snapshot(result.room);
+      const activeCapture =
+        result.room.capture && result.room.capture.until > Date.now()
+          ? result.room.capture.event
+          : undefined;
       respond({
         ok: true,
         selfId: socket.id,
         participant,
         room: snapshot,
+        ...(activeCapture ? { capture: activeCapture } : {}),
       });
       io.to(input.code).emit("room:state", snapshot);
     });
@@ -259,6 +278,50 @@ export function createSignalingServer(
       socket.to(code).emit("peer:ready", { id: socket.id, ready });
       const snapshot = snapshotFor(code);
       if (snapshot) io.to(code).emit("room:state", snapshot);
+    });
+
+    /**
+     * The host broadcasts one server-synced T0. No frames are involved: this
+     * only tells every browser when to capture on its local clock.
+     */
+    socket.on("capture:start", (payload: unknown, ack: unknown) => {
+      if (typeof ack !== "function") return;
+      const respond = ack as (result: CaptureStartAck) => void;
+      const data = socketData(socket);
+      const code = data.roomCode;
+      const room = code ? rooms.get(code) : undefined;
+      if (!code || !room) {
+        respond({ ok: false, reason: "not-in-room" });
+        return;
+      }
+      if (room.hostId !== socket.id) {
+        respond({ ok: false, reason: "not-host" });
+        return;
+      }
+
+      const record =
+        payload && typeof payload === "object"
+          ? (payload as Record<string, unknown>)
+          : {};
+      const shots = readInteger(record.shots, 1, 8, 4);
+      const leadMs = readInteger(record.leadMs, 500, 10_000, 2_000);
+      const intervalMs = readInteger(record.intervalMs, 800, 15_000, 2_500);
+      const startAt = Date.now() + leadMs;
+      const event: CaptureStartedEvent = {
+        startAt,
+        shots,
+        intervalMs,
+        participants: rooms.snapshot(room).participants,
+      };
+
+      room.capture = {
+        event,
+        until:
+          startAt + shots * intervalMs + CAPTURE_ACTIVE_GRACE_MS,
+      };
+      rooms.touch(code);
+      io.to(code).emit("capture:started", event);
+      respond({ ok: true, startAt });
     });
 
     socket.on("signal", (payload: unknown) => {

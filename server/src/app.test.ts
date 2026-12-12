@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { io as connectClient, type Socket } from "socket.io-client";
 import type {
+  CaptureStartAck,
+  CaptureStartedEvent,
   CreateAck,
   IceResponse,
   JoinAck,
@@ -213,6 +215,97 @@ test("media-shaped signal payloads never reach the other browser", async () => {
   } finally {
     a.disconnect();
     b.disconnect();
+    await server.close();
+  }
+});
+
+test("the host broadcasts one capture start and no frames", async () => {
+  const { server, url } = await startServer();
+  const a = await connect(url);
+  const b = await connect(url);
+  const late = await connect(url);
+  try {
+    const code = await createRoom(a);
+    mustJoin(
+      await ask<JoinAck>(a, "room:join", {
+        code,
+        clientId: "client-capture-01",
+      }),
+    );
+    mustJoin(
+      await ask<JoinAck>(b, "room:join", {
+        code,
+        clientId: "client-capture-02",
+      }),
+    );
+
+    const started = waitFor<CaptureStartedEvent>(b, "capture:started");
+    const before = Date.now();
+    const ack = await ask<CaptureStartAck>(a, "capture:start", {
+      shots: 4,
+      leadMs: 1_200,
+      intervalMs: 2_000,
+    });
+
+    assert.equal(ack.ok, true);
+    if (ack.ok) assert.ok(ack.startAt >= before + 1_000);
+
+    const event = await started;
+    assert.ok(event);
+    assert.equal(event.shots, 4);
+    assert.equal(event.intervalMs, 2_000);
+    assert.ok(event.startAt >= before + 1_000);
+    assert.equal(event.participants.length, 2);
+
+    // Only the T0 and roster cross the signaling service — never pixels.
+    assert.deepEqual(Object.keys(event).sort(), [
+      "intervalMs",
+      "participants",
+      "shots",
+      "startAt",
+    ]);
+    for (const participant of event.participants) {
+      assert.deepEqual(Object.keys(participant).sort(), [
+        "id",
+        "name",
+        "ready",
+      ]);
+    }
+
+    const denied = await ask<CaptureStartAck>(b, "capture:start", {
+      shots: 4,
+      leadMs: 1_200,
+      intervalMs: 2_000,
+    });
+    assert.equal(denied.ok, false);
+    if (!denied.ok) assert.equal(denied.reason, "not-host");
+
+    // Someone joining mid-round learns the capture is already running.
+    const lateJoin = mustJoin(
+      await ask<JoinAck>(late, "room:join", {
+        code,
+        clientId: "client-capture-03",
+      }),
+    );
+    const lateCapture = lateJoin.capture;
+    assert.ok(lateCapture, "late joiner receives the active capture");
+    if (!lateCapture) throw new Error("missing active capture");
+    assert.deepEqual(Object.keys(lateCapture).sort(), [
+      "intervalMs",
+      "participants",
+      "shots",
+      "startAt",
+    ]);
+    assert.equal(lateCapture.participants.length, 2);
+    assert.equal(
+      lateCapture.participants.some((p) => p.id === lateJoin.selfId),
+      false,
+      "late joiner is not part of the running capture",
+    );
+  } finally {
+    a.disconnect();
+    b.disconnect();
+    late.disconnect();
     await server.close();
   }
 });

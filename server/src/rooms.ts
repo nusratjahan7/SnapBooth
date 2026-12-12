@@ -1,6 +1,7 @@
 import {
   MAX_ROOM_CAPACITY,
   MIN_ROOM_CAPACITY,
+  type CaptureStartedEvent,
   type RoomParticipant,
   type RoomSnapshot,
 } from "../../lib/together/protocol.ts";
@@ -22,6 +23,11 @@ export type Room = {
   participants: Map<string, RoomMember>;
   createdAt: number;
   lastActiveAt: number;
+  /**
+   * Timing/roster of the capture currently running. No frames are stored —
+   * this only lets a late joiner learn that a capture is already in progress.
+   */
+  capture?: { event: CaptureStartedEvent; until: number };
 };
 
 export type JoinInput = {

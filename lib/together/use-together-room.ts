@@ -2,12 +2,19 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { describeCameraError } from "@/lib/camera/errors";
-import { getClientId } from "./client-id.ts";
+import { clearFrameImageCache } from "@/lib/strip/frame-image";
+import { togetherLayoutForCapacity } from "@/lib/strip/layouts";
+import { canvasToUrl } from "@/lib/strip/render";
 import {
-  FALLBACK_ICE_SERVERS,
-  fetchIceServers,
-} from "./ice.ts";
+  renderTogetherStrip,
+  type TogetherFrame,
+} from "@/lib/strip/together-render";
+import type { TogetherLayoutId } from "@/lib/strip/types";
+import { captureVideoFrame, type CapturedFrame } from "./capture.ts";
+import { getClientId } from "./client-id.ts";
+import { FALLBACK_ICE_SERVERS, fetchIceServers } from "./ice.ts";
 import type {
+  CaptureStartedEvent,
   IceServerConfig,
   RoomParticipant,
   RoomSnapshot,
@@ -25,6 +32,27 @@ export type RoomStatus =
   | "not-found"
   | "error";
 
+export type CapturePhase =
+  | "idle"
+  | "waiting"
+  | "countdown"
+  | "composing"
+  | "complete";
+
+export type CaptureView = {
+  phase: CapturePhase;
+  shotCount: number;
+  shotIndex: number;
+  countdown: number | null;
+  /** False when this guest joined after the capture had already started. */
+  included: boolean;
+  stripUrl: string | null;
+  skewMs: number | null;
+  failures: number;
+  missingSelf: boolean;
+  error: string | null;
+};
+
 export type TogetherRoom = {
   status: RoomStatus;
   error: string | null;
@@ -39,8 +67,11 @@ export type TogetherRoom = {
   serverOffsetMs: number;
   /** Last time-sync round trip, in ms. */
   roundTripMs: number;
+  capture: CaptureView;
   toggleReady: () => void;
   retryCamera: () => void;
+  startCapture: () => void;
+  retakeCapture: () => void;
 };
 
 const CAMERA_CONSTRAINTS: MediaStreamConstraints = {
@@ -52,12 +83,77 @@ const CAMERA_CONSTRAINTS: MediaStreamConstraints = {
   },
 };
 
+/** Lead time before T0, then one shot every interval. */
+export const CAPTURE_LEAD_MS = 1_800;
+export const CAPTURE_INTERVAL_MS = 2_600;
+/** Time for JPEGs to cross the data channels before asking for retries. */
+export const CAPTURE_SETTLE_MS = 1_400;
+/** Extra time after the single retry request before composing. */
+export const CAPTURE_RETRY_MS = 1_600;
+
+const DATA_CHANNEL_LABEL = "snapbooth-frames";
+const MAX_FRAME_BYTES = 2 * 1024 * 1024;
+const CHUNK_BYTES = 48 * 1024;
+
+type StoredFrame = {
+  participantId: string;
+  shot: number;
+  capturedAt: number;
+  width: number;
+  height: number;
+  bytes: Uint8Array;
+};
+
+type FrameMeta = {
+  participantId: string;
+  shot: number;
+  capturedAt: number;
+  width: number;
+  height: number;
+  size: number;
+};
+
+type IncomingFrame = {
+  meta: FrameMeta;
+  data: Uint8Array;
+  offset: number;
+};
+
+type CaptureSession = {
+  startAt: number;
+  shots: number;
+  intervalMs: number;
+  participants: RoomParticipant[];
+  included: boolean;
+  lastAt: number;
+  timers: number[];
+  countdownTimer: number | null;
+  retried: Set<string>;
+};
+
+const initialCapture = (): CaptureView => ({
+  phase: "idle",
+  shotCount: 4,
+  shotIndex: 0,
+  countdown: null,
+  included: true,
+  stripUrl: null,
+  skewMs: null,
+  failures: 0,
+  missingSelf: false,
+  error: null,
+});
+
+function layoutIdForCapacity(capacity: number): TogetherLayoutId {
+  return togetherLayoutForCapacity(capacity).id as TogetherLayoutId;
+}
+
 /**
- * One Duo/Squad room, from camera to mesh.
+ * One Duo/Squad room: signaling, mesh video, data channels, and the
+ * server-synced multi-camera capture.
  *
- * Every guest sends its camera directly to every other guest; the Socket.IO
- * service only exchanges offers, answers, ICE candidates and clock sync. The
- * guest who joins last initiates the offers, so there is no offer glare.
+ * Photos move only over WebRTC data channels. The Socket.IO service carries
+ * SDP/ICE, clock sync, and the capture start time — never a frame.
  */
 export function useTogetherRoom(code: string): TogetherRoom {
   const [status, setStatus] = useState<RoomStatus>("connecting");
@@ -73,11 +169,16 @@ export function useTogetherRoom(code: string): TogetherRoom {
   const [ready, setReady] = useState(false);
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const [roundTripMs, setRoundTripMs] = useState(0);
+  const [capture, setCapture] = useState<CaptureView>(initialCapture);
   const [attempt, setAttempt] = useState(0);
 
   const socketRef = useRef<SignalSocket | null>(null);
   const readyRef = useRef(false);
   const selfIdRef = useRef<string | null>(null);
+  const capacityRef = useRef(4);
+  const offsetRef = useRef(0);
+
+  capacityRef.current = capacity;
 
   const toggleReady = useCallback(() => {
     const socket = socketRef.current;
@@ -99,6 +200,30 @@ export function useTogetherRoom(code: string): TogetherRoom {
     setAttempt((current) => current + 1);
   }, []);
 
+  const startCapture = useCallback(() => {
+    const socket = socketRef.current;
+    if (!socket?.connected) return;
+    setCapture((current) => ({ ...current, error: null }));
+    socket.emit(
+      "capture:start",
+      {
+        shots: togetherLayoutForCapacity(capacityRef.current).shots,
+        leadMs: CAPTURE_LEAD_MS,
+        intervalMs: CAPTURE_INTERVAL_MS,
+      },
+      (result) => {
+        if (result.ok) return;
+        setCapture((current) => ({
+          ...current,
+          error:
+            result.reason === "not-host"
+              ? "Only the host can start the countdown."
+              : "Could not start the capture.",
+        }));
+      },
+    );
+  }, []);
+
   useEffect(() => {
     let disposed = false;
     let socket: SignalSocket | null = null;
@@ -111,11 +236,20 @@ export function useTogetherRoom(code: string): TogetherRoom {
     let icePromise: Promise<IceServerConfig[]> = Promise.resolve(
       FALLBACK_ICE_SERVERS,
     );
+    let captureVideo: HTMLVideoElement | null = null;
+    let session: CaptureSession | null = null;
+
     const peers = new Map<string, RTCPeerConnection>();
     const pending = new Map<string, RTCIceCandidateInit[]>();
+    const channels = new Map<string, RTCDataChannel>();
+    const outQueues = new Map<string, Promise<void>>();
+    const incoming = new Map<string, IncomingFrame>();
+    const frames = new Map<string, StoredFrame>();
+    const localFrames = new Map<number, StoredFrame>();
 
     readyRef.current = false;
     selfIdRef.current = null;
+    offsetRef.current = 0;
     setStatus("connecting");
     setError(null);
     setReady(false);
@@ -126,6 +260,43 @@ export function useTogetherRoom(code: string): TogetherRoom {
     setLocalStream(null);
     setServerOffsetMs(0);
     setRoundTripMs(0);
+    setCapture(initialCapture());
+
+    const serverNow = () => Date.now() + offsetRef.current;
+    const frameKey = (shot: number, participantId: string) =>
+      `${shot}:${participantId}`;
+
+    const clearTimers = (target: CaptureSession | null) => {
+      if (!target) return;
+      for (const timer of target.timers) window.clearTimeout(timer);
+      target.timers = [];
+      if (target.countdownTimer !== null) {
+        window.clearInterval(target.countdownTimer);
+        target.countdownTimer = null;
+      }
+    };
+
+    const resetCapture = () => {
+      if (session) clearTimers(session);
+      session = null;
+      frames.clear();
+      localFrames.clear();
+      incoming.clear();
+      setCapture(initialCapture());
+    };
+
+    const closeChannelResources = (peerId: string) => {
+      const channel = channels.get(peerId);
+      if (channel) {
+        channel.onmessage = null;
+        channel.onopen = null;
+        channel.onclose = null;
+        channel.close();
+      }
+      channels.delete(peerId);
+      outQueues.delete(peerId);
+      incoming.delete(peerId);
+    };
 
     const closePeer = (peerId: string) => {
       const peer = peers.get(peerId);
@@ -136,6 +307,7 @@ export function useTogetherRoom(code: string): TogetherRoom {
       }
       peers.delete(peerId);
       pending.delete(peerId);
+      closeChannelResources(peerId);
       setRemoteStreams((current) => {
         if (!(peerId in current)) return current;
         const next = { ...current };
@@ -151,6 +323,171 @@ export function useTogetherRoom(code: string): TogetherRoom {
     const sendSignal = (to: string, data: SignalData) => {
       if (disposed || !socket?.connected) return;
       socket.emit("signal", { to, data });
+    };
+
+    const sendControl = (
+      peerId: string,
+      message: Record<string, unknown>,
+    ): boolean => {
+      const channel = channels.get(peerId);
+      if (!channel || channel.readyState !== "open") return false;
+      channel.send(JSON.stringify(message));
+      return true;
+    };
+
+    const queueFrameSend = (peerId: string, frame: StoredFrame) => {
+      const channel = channels.get(peerId);
+      if (!channel || channel.readyState !== "open") return;
+
+      const previous = outQueues.get(peerId) ?? Promise.resolve();
+      const next = previous
+        .then(() => {
+          const active = channels.get(peerId);
+          if (!active || active.readyState !== "open") return;
+          active.send(
+            JSON.stringify({
+              kind: "frame",
+              participantId: frame.participantId,
+              shot: frame.shot,
+              capturedAt: frame.capturedAt,
+              width: frame.width,
+              height: frame.height,
+              size: frame.bytes.length,
+            }),
+          );
+          for (
+            let offset = 0;
+            offset < frame.bytes.length;
+            offset += CHUNK_BYTES
+          ) {
+            active.send(frame.bytes.slice(offset, offset + CHUNK_BYTES));
+          }
+        })
+        .catch(() => {
+          // A closed channel just means this frame will be missing.
+        });
+      outQueues.set(peerId, next);
+    };
+
+    const sendFrameToSession = (frame: StoredFrame) => {
+      const current = session;
+      if (!current) return;
+      for (const participant of current.participants) {
+        if (participant.id !== frame.participantId) {
+          queueFrameSend(participant.id, frame);
+        }
+      }
+    };
+
+    const storeFrame = (frame: StoredFrame) => {
+      frames.set(frameKey(frame.shot, frame.participantId), frame);
+      if (frame.participantId === selfIdRef.current) {
+        localFrames.set(frame.shot, frame);
+      }
+    };
+
+    const readFrameMeta = (
+      record: Record<string, unknown>,
+      peerId: string,
+    ): FrameMeta | null => {
+      const participantId =
+        typeof record.participantId === "string" ? record.participantId : "";
+      const shot = typeof record.shot === "number" ? record.shot : -1;
+      const capturedAt =
+        typeof record.capturedAt === "number" ? record.capturedAt : 0;
+      const width = typeof record.width === "number" ? record.width : 0;
+      const height = typeof record.height === "number" ? record.height : 0;
+      const size = typeof record.size === "number" ? record.size : 0;
+
+      // A peer can only send its own frame.
+      if (participantId !== peerId) return null;
+      if (shot < 0 || shot >= 8) return null;
+      if (width <= 0 || height <= 0) return null;
+      if (size <= 0 || size > MAX_FRAME_BYTES) return null;
+      return { participantId, shot, capturedAt, width, height, size };
+    };
+
+    const handleChannelData = (
+      peerId: string,
+      payload: string | ArrayBuffer | Blob,
+    ) => {
+      if (typeof payload === "string") {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(payload);
+        } catch {
+          return;
+        }
+        if (!parsed || typeof parsed !== "object") return;
+        const record = parsed as Record<string, unknown>;
+
+        if (record.kind === "frame") {
+          const meta = readFrameMeta(record, peerId);
+          if (!meta) return;
+          incoming.set(peerId, {
+            meta,
+            data: new Uint8Array(meta.size),
+            offset: 0,
+          });
+          return;
+        }
+
+        if (record.kind === "frame:retry") {
+          const shot = typeof record.shot === "number" ? record.shot : -1;
+          const localFrame = localFrames.get(shot);
+          if (localFrame) queueFrameSend(peerId, localFrame);
+        }
+        return;
+      }
+
+      const partial = incoming.get(peerId);
+      if (!partial || !(payload instanceof ArrayBuffer)) return;
+      const incomingBytes = new Uint8Array(payload);
+      const remaining = partial.meta.size - partial.offset;
+      const take = Math.min(incomingBytes.length, remaining);
+      partial.data.set(incomingBytes.subarray(0, take), partial.offset);
+      partial.offset += take;
+
+      if (partial.offset >= partial.meta.size) {
+        incoming.delete(peerId);
+        const current = session;
+        if (!current) return;
+        if (
+          !current.participants.some(
+            (participant) => participant.id === partial.meta.participantId,
+          )
+        ) {
+          return;
+        }
+        storeFrame({
+          participantId: partial.meta.participantId,
+          shot: partial.meta.shot,
+          capturedAt: partial.meta.capturedAt,
+          width: partial.meta.width,
+          height: partial.meta.height,
+          bytes: partial.data,
+        });
+      }
+    };
+
+    const wireChannel = (peerId: string, channel: RTCDataChannel) => {
+      channel.binaryType = "arraybuffer";
+      channels.set(peerId, channel);
+      channel.onmessage = (event) => {
+        handleChannelData(peerId, event.data as string | ArrayBuffer | Blob);
+      };
+      channel.onopen = () => {
+        // Catch a peer whose channel opened late up on frames already shot.
+        const current = session;
+        if (!current) return;
+        if (!current.participants.some((p) => p.id === peerId)) return;
+        for (const frame of localFrames.values()) {
+          queueFrameSend(peerId, frame);
+        }
+      };
+      channel.onclose = () => {
+        if (channels.get(peerId) === channel) channels.delete(peerId);
+      };
     };
 
     const flushCandidates = async (
@@ -170,7 +507,10 @@ export function useTogetherRoom(code: string): TogetherRoom {
       }
     };
 
-    const createPeer = (peerId: string): RTCPeerConnection => {
+    const createPeer = (
+      peerId: string,
+      initiator: boolean,
+    ): RTCPeerConnection => {
       const existing = peers.get(peerId);
       if (existing) closePeer(peerId);
 
@@ -179,6 +519,10 @@ export function useTogetherRoom(code: string): TogetherRoom {
 
       if (local) {
         for (const track of local.getTracks()) peer.addTrack(track, local);
+      } else {
+        // No camera: still reserve a receive-only video m-line so camera-on
+        // peers can send their tracks in the answer.
+        peer.addTransceiver("video", { direction: "recvonly" });
       }
 
       peer.onicecandidate = (event) => {
@@ -194,14 +538,61 @@ export function useTogetherRoom(code: string): TogetherRoom {
         setRemoteStreams((current) => ({ ...current, [peerId]: remote }));
       };
 
+      // Only the offerer opens the channel; the answerer picks it up from
+      // `ondatachannel`, so each pair ends up with exactly one data channel.
+      peer.ondatachannel = (event) => wireChannel(peerId, event.channel);
+      if (initiator) {
+        wireChannel(
+          peerId,
+          peer.createDataChannel(DATA_CHANNEL_LABEL, { ordered: true }),
+        );
+      }
+
       return peer;
+    };
+
+    const prepareCaptureVideo = async (stream: MediaStream) => {
+      if (captureVideo || disposed) return;
+      const video = document.createElement("video");
+      video.muted = true;
+      video.playsInline = true;
+      video.autoplay = true;
+      video.srcObject = stream;
+      video.style.cssText =
+        "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1;";
+      document.body.appendChild(video);
+
+      try {
+        await video.play();
+      } catch {
+        // The muted, srcObject-backed element usually plays without a gesture.
+      }
+
+      if (video.readyState < 2) {
+        await new Promise<void>((resolve) => {
+          const finish = () => {
+            window.clearTimeout(timer);
+            video.removeEventListener("loadeddata", finish);
+            video.removeEventListener("loadedmetadata", finish);
+            resolve();
+          };
+          const timer = window.setTimeout(finish, 1_500);
+          video.addEventListener("loadeddata", finish);
+          video.addEventListener("loadedmetadata", finish);
+        });
+      }
+
+      if (disposed) {
+        video.remove();
+        return;
+      }
+      captureVideo = video;
     };
 
     const ensureCamera = async (): Promise<MediaStream | null> => {
       if (local) return local;
       if (acquiring) return acquiring;
 
-      setStatus("opening-camera");
       acquiring = (async () => {
         try {
           const stream = await navigator.mediaDevices.getUserMedia(
@@ -212,12 +603,13 @@ export function useTogetherRoom(code: string): TogetherRoom {
             return null;
           }
           local = stream;
+          setError(null);
           setLocalStream(stream);
+          void prepareCaptureVideo(stream);
           return stream;
         } catch (caught) {
           if (!disposed) {
             setError(describeCameraError(caught).body);
-            setStatus("error");
           }
           return null;
         } finally {
@@ -229,7 +621,7 @@ export function useTogetherRoom(code: string): TogetherRoom {
 
     const connectTo = async (peerId: string) => {
       if (disposed || peers.has(peerId)) return;
-      const peer = createPeer(peerId);
+      const peer = createPeer(peerId, true);
       try {
         const offer = await peer.createOffer();
         await peer.setLocalDescription(offer);
@@ -251,13 +643,14 @@ export function useTogetherRoom(code: string): TogetherRoom {
         if (data.description) {
           if (data.description.type === "offer") {
             // Make sure our camera is attached before answering, otherwise
-            // the offerer would receive an answer with no video track.
-            if (!local && !(await ensureCamera())) return;
+            // the offerer would receive an answer with no video track. A
+            // denied camera is still fine: that peer just stays a placeholder.
+            if (!local) await ensureCamera();
             if (disposed) return;
             iceServers = await icePromise;
             if (disposed) return;
 
-            const peer = peers.get(from) ?? createPeer(from);
+            const peer = peers.get(from) ?? createPeer(from, false);
             await peer.setRemoteDescription(data.description);
             await flushCandidates(from, peer);
             const answer = await peer.createAnswer();
@@ -311,7 +704,6 @@ export function useTogetherRoom(code: string): TogetherRoom {
       const socketId = socket?.id;
       if (joined && socketId && !present.has(socketId)) {
         // The server replaced this socket (for example, a duplicated tab).
-        // Stop pretending to be in the room rather than showing a stale roster.
         setStatus("error");
         setError(
           "This seat was taken over by another tab. Only one tab can join at a time.",
@@ -325,11 +717,284 @@ export function useTogetherRoom(code: string): TogetherRoom {
         if (disposed) return;
         const t2 = Date.now();
         const roundTrip = Math.max(0, t2 - result.t0);
-        setRoundTripMs(Math.round(roundTrip));
-        setServerOffsetMs(
-          Math.round(result.serverTime - (result.t0 + roundTrip / 2)),
+        const offset = Math.round(
+          result.serverTime - (result.t0 + roundTrip / 2),
         );
+        offsetRef.current = offset;
+        setRoundTripMs(Math.round(roundTrip));
+        setServerOffsetMs(offset);
       });
+    };
+
+    const captureShot = async (shot: number) => {
+      const current = session;
+      if (disposed || !current) return;
+      const self = selfIdRef.current;
+      if (!self) return;
+
+      const capturedAt = serverNow();
+      const targetAt = current.startAt + shot * current.intervalMs;
+      const track = local?.getVideoTracks()[0];
+      const cameraLive = Boolean(
+        track && track.readyState === "live" && track.enabled,
+      );
+
+      let frame: CapturedFrame | null = null;
+      if (cameraLive && captureVideo) {
+        try {
+          frame = await captureVideoFrame(captureVideo);
+        } catch {
+          frame = null;
+        }
+      }
+
+      if (!frame) {
+        console.info("[snapbooth] capture missed", {
+          shot,
+          participantId: self,
+          targetAt,
+          capturedAt: Math.round(capturedAt),
+          driftMs: Math.round(capturedAt - targetAt),
+          reason: cameraLive ? "frame-not-ready" : "camera-off",
+        });
+        setCapture((previous) =>
+          previous.phase === "idle"
+            ? previous
+            : { ...previous, missingSelf: true },
+        );
+        return;
+      }
+
+      const stored: StoredFrame = {
+        participantId: self,
+        shot,
+        capturedAt: Math.round(capturedAt),
+        width: frame.width,
+        height: frame.height,
+        bytes: frame.bytes,
+      };
+      storeFrame(stored);
+      sendFrameToSession(stored);
+      console.info("[snapbooth] capture timing", {
+        shot,
+        participantId: self,
+        targetAt,
+        capturedAt: stored.capturedAt,
+        driftMs: stored.capturedAt - targetAt,
+      });
+      setCapture((previous) =>
+        previous.phase === "countdown"
+          ? { ...previous, shotIndex: shot + 1 }
+          : previous,
+      );
+    };
+
+    const requestMissingFrames = () => {
+      const current = session;
+      if (!current) return;
+      const self = selfIdRef.current;
+
+      for (const participant of current.participants) {
+        if (participant.id === self) continue;
+        for (let shot = 0; shot < current.shots; shot += 1) {
+          if (frames.has(frameKey(shot, participant.id))) continue;
+          const key = `${participant.id}:${shot}`;
+          if (current.retried.has(key)) continue;
+          current.retried.add(key);
+          sendControl(participant.id, { kind: "frame:retry", shot });
+        }
+      }
+    };
+
+    const composeSession = async (current: CaptureSession) => {
+      if (disposed || session !== current) return;
+      clearTimers(current);
+      setCapture((previous) => ({
+        ...previous,
+        phase: "composing",
+        countdown: null,
+      }));
+
+      const collected: TogetherFrame[] = [];
+      const timesByShot = new Map<number, number[]>();
+      let failures = 0;
+
+      for (const participant of current.participants) {
+        for (let shot = 0; shot < current.shots; shot += 1) {
+          const stored = frames.get(frameKey(shot, participant.id));
+          if (!stored) {
+            failures += 1;
+            continue;
+          }
+          collected.push({
+            participantId: stored.participantId,
+            shot,
+            capturedAt: stored.capturedAt,
+            bytes: stored.bytes,
+          });
+          const times = timesByShot.get(shot) ?? [];
+          times.push(stored.capturedAt);
+          timesByShot.set(shot, times);
+        }
+      }
+
+      let maxSkew = 0;
+      for (let shot = 0; shot < current.shots; shot += 1) {
+        const times = timesByShot.get(shot) ?? [];
+        const skew =
+          times.length > 1 ? Math.max(...times) - Math.min(...times) : 0;
+        maxSkew = Math.max(maxSkew, skew);
+        console.info("[snapbooth] capture skew", {
+          shot,
+          samples: times.length,
+          skewMs: Math.round(skew),
+        });
+      }
+      console.info("[snapbooth] capture timing total", {
+        participants: current.participants.length,
+        shots: current.shots,
+        maxSkewMs: Math.round(maxSkew),
+        missingFrames: failures,
+      });
+
+      try {
+        // Decoded frame bitmaps are large and keyed by unique data URLs, so
+        // clear them after every round instead of letting retakes pile up.
+        const canvas = await renderTogetherStrip({
+          layoutId: layoutIdForCapacity(capacityRef.current),
+          participants: current.participants,
+          shots: current.shots,
+          frames: collected,
+        }).finally(clearFrameImageCache);
+        const url = await canvasToUrl(canvas);
+        if (disposed || session !== current) return;
+        setCapture((previous) => ({
+          ...previous,
+          phase: "complete",
+          countdown: null,
+          stripUrl: url,
+          skewMs: Math.round(maxSkew),
+          failures,
+        }));
+      } catch (caught) {
+        if (disposed || session !== current) return;
+        setCapture((previous) => ({
+          ...previous,
+          phase: "complete",
+          countdown: null,
+          skewMs: Math.round(maxSkew),
+          failures,
+          error:
+            caught instanceof Error
+              ? caught.message
+              : "Could not compose the strip.",
+        }));
+      }
+    };
+
+    const beginCapture = (event: CaptureStartedEvent) => {
+      if (disposed) return;
+      if (session) clearTimers(session);
+      session = null;
+      frames.clear();
+      localFrames.clear();
+      incoming.clear();
+
+      const self = selfIdRef.current;
+      const included = Boolean(
+        self &&
+          event.participants.some((participant) => participant.id === self),
+      );
+      const lastAt =
+        event.startAt + Math.max(0, event.shots - 1) * event.intervalMs;
+      const next: CaptureSession = {
+        startAt: event.startAt,
+        shots: event.shots,
+        intervalMs: event.intervalMs,
+        participants: event.participants,
+        included,
+        lastAt,
+        timers: [],
+        countdownTimer: null,
+        retried: new Set(),
+      };
+      session = next;
+
+      setCapture({
+        phase: included ? "countdown" : "waiting",
+        shotCount: event.shots,
+        shotIndex: 0,
+        countdown: null,
+        included,
+        stripUrl: null,
+        skewMs: null,
+        failures: 0,
+        missingSelf: false,
+        error: null,
+      });
+
+      if (!included) {
+        console.info("[snapbooth] capture started before this guest joined", {
+          self,
+          participants: event.participants.length,
+        });
+        return;
+      }
+
+      const delayFor = (at: number) => Math.max(0, at - serverNow());
+
+      for (let shot = 0; shot < event.shots; shot += 1) {
+        const at = event.startAt + shot * event.intervalMs;
+        next.timers.push(
+          window.setTimeout(() => {
+            void captureShot(shot);
+          }, delayFor(at)),
+        );
+      }
+
+      const updateCountdown = () => {
+        if (session !== next || disposed) return;
+        const now = serverNow();
+        let nextAt: number | null = null;
+        let upcoming = next.shots;
+        for (let shot = 0; shot < next.shots; shot += 1) {
+          const at = next.startAt + shot * next.intervalMs;
+          if (at > now) {
+            nextAt = at;
+            upcoming = shot;
+            break;
+          }
+        }
+
+        if (nextAt === null) {
+          setCapture((previous) =>
+            previous.countdown === null && previous.shotIndex === next.shots
+              ? previous
+              : { ...previous, countdown: null, shotIndex: next.shots },
+          );
+          return;
+        }
+
+        const countdown = Math.max(1, Math.ceil((nextAt - now) / 1000));
+        setCapture((previous) =>
+          previous.countdown === countdown && previous.shotIndex === upcoming
+            ? previous
+            : { ...previous, countdown, shotIndex: upcoming },
+        );
+      };
+      updateCountdown();
+      next.countdownTimer = window.setInterval(updateCountdown, 100);
+
+      next.timers.push(
+        window.setTimeout(() => {
+          if (session === next) requestMissingFrames();
+        }, delayFor(lastAt + CAPTURE_SETTLE_MS)),
+      );
+      next.timers.push(
+        window.setTimeout(() => {
+          if (session === next) void composeSession(next);
+        }, delayFor(lastAt + CAPTURE_SETTLE_MS + CAPTURE_RETRY_MS)),
+      );
     };
 
     const joinRoom = (target: SignalSocket) => {
@@ -362,8 +1027,19 @@ export function useTogetherRoom(code: string): TogetherRoom {
           setReady(result.participant.ready);
           applySnapshot(result.room);
 
-          const stream = await ensureCamera();
-          if (disposed || !stream) return;
+          // Seed the clock offset before the first capture; `syncClock` refines
+          // it once the peer connections are up.
+          const initialOffset = result.room.serverTime - Date.now();
+          offsetRef.current = initialOffset;
+          setServerOffsetMs(initialOffset);
+
+          // A late joiner gets the in-progress capture in the join ack, so the
+          // UI can explain why this round does not include them.
+          if (result.capture) beginCapture(result.capture);
+
+          setStatus("opening-camera");
+          await ensureCamera();
+          if (disposed) return;
 
           iceServers = await icePromise;
           if (disposed) return;
@@ -398,6 +1074,7 @@ export function useTogetherRoom(code: string): TogetherRoom {
           // The old signaling session is gone; rebuild every peer connection.
           closeAllPeers();
           setRemoteStreams({});
+          resetCapture();
         }
         joinRoom(target);
       });
@@ -424,6 +1101,7 @@ export function useTogetherRoom(code: string): TogetherRoom {
         replaced = true;
         closeAllPeers();
         setRemoteStreams({});
+        resetCapture();
         if (local) {
           for (const track of local.getTracks()) track.stop();
           local = null;
@@ -473,12 +1151,19 @@ export function useTogetherRoom(code: string): TogetherRoom {
         void handleSignal(from, data);
       });
 
+      target.on("capture:started", (event) => {
+        if (disposed) return;
+        beginCapture(event);
+      });
+
       target.connect();
     })();
 
     return () => {
       disposed = true;
       if (syncTimer !== null) window.clearInterval(syncTimer);
+      if (session) clearTimers(session);
+      session = null;
       const target = socket;
       if (target) {
         if (target.connected) target.emit("room:leave");
@@ -493,6 +1178,23 @@ export function useTogetherRoom(code: string): TogetherRoom {
       }
       peers.clear();
       pending.clear();
+      for (const channel of channels.values()) {
+        channel.onmessage = null;
+        channel.onopen = null;
+        channel.onclose = null;
+        channel.close();
+      }
+      channels.clear();
+      outQueues.clear();
+      incoming.clear();
+      frames.clear();
+      localFrames.clear();
+      if (captureVideo) {
+        captureVideo.pause();
+        captureVideo.srcObject = null;
+        captureVideo.remove();
+        captureVideo = null;
+      }
       if (local) {
         for (const track of local.getTracks()) track.stop();
       }
@@ -511,7 +1213,10 @@ export function useTogetherRoom(code: string): TogetherRoom {
     ready,
     serverOffsetMs,
     roundTripMs,
+    capture,
     toggleReady,
     retryCamera,
+    startCapture,
+    retakeCapture: startCapture,
   };
 }

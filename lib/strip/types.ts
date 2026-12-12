@@ -1,4 +1,8 @@
-export type StripLayoutId = "classic" | "grid" | "big-grid";
+export type SoloLayoutId = "classic" | "grid" | "big-grid";
+
+export type TogetherLayoutId = "duo-strip" | "squad-grid";
+
+export type StripLayoutId = SoloLayoutId | TogetherLayoutId;
 
 export type StripLayout = {
   id: StripLayoutId;
@@ -11,6 +15,8 @@ export type StripLayout = {
   columns: number;
   /** Grid rows used by previews and capture. */
   rows: number;
+  /** Solo frames carry one photo per slot; together layouts merge cameras. */
+  mode?: "solo" | "together";
 };
 
 export type BoothModeId = "duo" | "squad";

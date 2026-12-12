@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, Lock } from "lucide-react";
+import Link from "next/link";
+import { Check, Users } from "lucide-react";
 import { BOOTH_MODES, LAYOUTS } from "@/lib/strip/layouts";
 import { FRAMES, framesForLayout } from "@/lib/strip/frames";
 import { FramePreview } from "@/components/booths/frame-preview";
@@ -116,24 +117,24 @@ export function ExperienceStep() {
             Together booths
           </h3>
           <span className="text-[0.58rem] font-semibold tracking-[0.24em] text-ink-soft uppercase">
-            Coming soon
+            2–4 people
           </span>
         </div>
 
         <div className="mt-5 grid gap-5 sm:grid-cols-2">
           {BOOTH_MODES.map((mode) => (
-            <div
+            <Link
               key={mode.id}
-              aria-disabled="true"
-              className="relative flex flex-col border border-dashed border-line-strong bg-surface/60 p-5 opacity-70"
+              href={`/together?mode=${mode.id}`}
+              className="group relative flex flex-col border border-line-strong bg-paper p-5 transition-colors duration-300 hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-brand"
             >
               <span className="flex items-start justify-between gap-3">
                 <span className="font-display text-xl leading-tight font-medium tracking-[0.05em] uppercase">
                   {mode.name}
                 </span>
-                <span className="inline-flex items-center gap-1.5 border border-line-strong px-2 py-1 text-[0.52rem] font-semibold tracking-[0.2em] text-ink-soft uppercase">
-                  <Lock className="size-2.5" strokeWidth={2} aria-hidden="true" />
-                  Soon
+                <span className="inline-flex items-center gap-1.5 border border-line-strong px-2 py-1 text-[0.52rem] font-semibold tracking-[0.2em] text-ink-soft uppercase transition-colors group-hover:border-ink group-hover:bg-ink group-hover:text-paper">
+                  <Users className="size-2.5" strokeWidth={2} aria-hidden="true" />
+                  Create room
                 </span>
               </span>
               <span className="mt-3 text-xs leading-relaxed text-ink-soft">
@@ -142,7 +143,7 @@ export function ExperienceStep() {
               <span className="mt-4 text-[0.58rem] font-semibold tracking-[0.22em] text-ink-soft uppercase">
                 {mode.capacity}
               </span>
-            </div>
+            </Link>
           ))}
         </div>
       </div>

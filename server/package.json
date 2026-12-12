@@ -1,0 +1,22 @@
+{
+  "name": "snapbooth-signal",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Socket.IO signaling service for SnapBooth Duo/Squad rooms. Never carries media.",
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=.env src/index.ts",
+    "start": "node --env-file-if-exists=.env src/index.ts",
+    "test": "node --test src/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "nanoid": "5.1.5",
+    "socket.io": "4.8.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "socket.io-client": "4.8.1",
+    "typescript": "5.8.2"
+  }
+}

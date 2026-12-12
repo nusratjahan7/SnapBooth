@@ -33,7 +33,7 @@ export function SiteFooter() {
         </div>
 
         <nav aria-label="Footer">
-          <h2 className="text-[0.62rem] font-semibold tracking-[0.28em] text-paper/45 uppercase">
+          <h2 className="text-[0.62rem] font-semibold tracking-[0.28em] text-paper/65 uppercase">
             Explore
           </h2>
           <ul className="mt-5 flex flex-col gap-3">
@@ -51,7 +51,7 @@ export function SiteFooter() {
         </nav>
 
         <div>
-          <h2 className="text-[0.62rem] font-semibold tracking-[0.28em] text-paper/45 uppercase">
+          <h2 className="text-[0.62rem] font-semibold tracking-[0.28em] text-paper/65 uppercase">
             Follow along
           </h2>
           <ul className="mt-5 flex flex-col gap-3">
@@ -68,7 +68,7 @@ export function SiteFooter() {
               </li>
             ))}
           </ul>
-          <p className="mt-6 max-w-[32ch] text-xs leading-relaxed text-paper/45">
+          <p className="mt-6 max-w-[32ch] text-xs leading-relaxed text-paper/65">
             Photos stay in your browser. Settings live in session storage only
             and clear when the tab closes.
           </p>
@@ -76,7 +76,7 @@ export function SiteFooter() {
       </div>
 
       <div className="border-t border-paper/12">
-        <p className="mx-auto max-w-7xl px-4 py-6 text-[0.62rem] tracking-[0.22em] text-paper/40 uppercase sm:px-6 lg:px-10">
+        <p className="mx-auto max-w-7xl px-4 py-6 text-[0.62rem] tracking-[0.22em] text-paper/65 uppercase sm:px-6 lg:px-10">
           © {new Date().getFullYear()} SnapBooth — moments, together.
         </p>
       </div>

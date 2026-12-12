@@ -1,3 +1,5 @@
+import type { SoloLayoutId } from "../strip/types.ts";
+
 /**
  * Shared Socket.IO contract for Duo/Squad rooms.
  *
@@ -33,11 +35,39 @@ export type RoomParticipant = {
   ready: boolean;
 };
 
+export type TogetherComposition = "split" | "rotate";
+
+/**
+ * The only room state the server stores. No photos, no filters: filters are
+ * applied by each sender before its frames are shared.
+ */
+export type RoomSettings = {
+  layoutId: SoloLayoutId;
+  frameId: string;
+  shotsCount: number;
+  countdownSec: number;
+  composition: TogetherComposition;
+};
+
+export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
+  layoutId: "classic",
+  frameId: "classic-frame1",
+  shotsCount: 4,
+  countdownSec: 3,
+  composition: "split",
+};
+
+export type FrameSuggestion = {
+  participantId: string;
+  frameId: string;
+};
+
 export type RoomSnapshot = {
   code: string;
   capacity: number;
   hostId: string | null;
   participants: RoomParticipant[];
+  settings: RoomSettings;
   /** Server wall-clock time when this snapshot was produced. */
   serverTime: number;
 };
@@ -93,7 +123,12 @@ export type CaptureStartedEvent = {
   shots: number;
   intervalMs: number;
   participants: RoomParticipant[];
+  settings: RoomSettings;
 };
+
+export type SettingsUpdateAck =
+  | { ok: true; settings: RoomSettings }
+  | { ok: false; reason: string };
 
 export type RoomCreatePayload = { capacity?: number; name?: string };
 export type RoomJoinPayload = { code: string; clientId: string; name?: string };
@@ -120,6 +155,11 @@ export interface ClientToServerEvents {
     payload: CaptureStartPayload,
     ack: (result: CaptureStartAck) => void,
   ) => void;
+  "settings:update": (
+    payload: Partial<RoomSettings>,
+    ack: (result: SettingsUpdateAck) => void,
+  ) => void;
+  "settings:suggest": (payload: { frameId: string }) => void;
   "time:sync": (
     payload: { t0: number },
     ack: (result: TimeSyncAck) => void,
@@ -133,6 +173,7 @@ export interface ServerToClientEvents {
   "room:state": (room: RoomSnapshot) => void;
   "signal": (payload: SignalEvent) => void;
   "capture:started": (event: CaptureStartedEvent) => void;
+  "settings:suggestion": (suggestion: FrameSuggestion) => void;
   /** Another socket took this client id; stop reconnecting. */
   "session:replaced": () => void;
 }

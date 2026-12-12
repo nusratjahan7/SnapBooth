@@ -1,25 +1,10 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { FramePicker, demoPhotos } from "@/components/booths/frame-picker";
+import { FramePreview } from "@/components/booths/frame-preview";
 import { DEFAULT_FRAME_ID, framesForLayout, getFrame } from "@/lib/strip/frames";
 import { getLayout } from "@/lib/strip/layouts";
-import { FramePreview } from "@/components/booths/frame-preview";
 import { useBoothStore } from "@/lib/strip/booth-store";
-import { cn } from "@/lib/utils";
-
-/** Sample photos so the preview shows a real strip, not empty boxes. */
-const DEMO_PHOTOS = [
-  "/assets/girl.jpeg",
-  "/assets/boy.jpeg",
-  "/assets/booth.jpeg",
-];
-
-function demoPhotos(count: number): (string | null)[] {
-  return Array.from(
-    { length: count },
-    (_, i) => DEMO_PHOTOS[i % DEMO_PHOTOS.length] ?? null,
-  );
-}
 
 export function FrameStep() {
   const frameId = useBoothStore((s) => s.frame);
@@ -32,66 +17,15 @@ export function FrameStep() {
 
   return (
     <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,280px)] lg:items-start lg:gap-12">
-      <fieldset className="min-w-0">
-        <legend className="sr-only">Choose a frame</legend>
-
-        {frames.length === 0 ? (
-          <p className="text-sm text-ink-soft">
-            Pick an experience first to see its frames.
-          </p>
-        ) : (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
-            {frames.map((frame) => {
-              const selected = frame.id === (selectedFrame?.id ?? null);
-              return (
-                <label
-                  key={frame.id}
-                  className={cn(
-                    "group relative flex cursor-pointer flex-col border p-2 transition-colors duration-300 focus-within:outline-2 focus-within:outline-offset-3 focus-within:outline-brand",
-                    selected
-                      ? "border-ink"
-                      : "border-line-strong hover:border-ink/50",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="strip-frame"
-                    value={frame.id}
-                    checked={selected}
-                    onChange={() => setFrame(frame.id)}
-                    className="sr-only"
-                  />
-
-                  <span className="block bg-surface">
-                    <FramePreview
-                      frame={frame}
-                      photos={demoPhotos(frame.shots)}
-                      sizes="150px"
-                    />
-                  </span>
-
-                  <span className="mt-2.5 flex items-center justify-between gap-2">
-                    <span className="text-[0.58rem] font-semibold tracking-[0.18em] uppercase">
-                      {frame.name}
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "grid size-4 shrink-0 place-items-center border",
-                        selected
-                          ? "border-ink bg-ink text-paper"
-                          : "border-line-strong text-transparent",
-                      )}
-                    >
-                      <Check className="size-2.5" strokeWidth={2.6} />
-                    </span>
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-        )}
-      </fieldset>
+      <div className="min-w-0">
+        <FramePicker
+          frames={frames}
+          selectedFrameId={selectedFrame?.id ?? null}
+          onSelect={setFrame}
+          name="strip-frame"
+          sizes="150px"
+        />
+      </div>
 
       <aside className="lg:sticky lg:top-24">
         <div className="border border-line">

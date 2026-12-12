@@ -128,6 +128,7 @@ export function CameraStage({
           <div
             role="status"
             aria-live="assertive"
+            aria-atomic="true"
             className="pointer-events-none absolute inset-0 grid place-items-center"
           >
             <span

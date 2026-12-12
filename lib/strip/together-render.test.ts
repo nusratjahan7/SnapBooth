@@ -1,20 +1,37 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { seedFrameImage } from "./frame-image.ts";
+import { getFrame } from "./frames.ts";
+import { stripMetrics } from "./render.ts";
 import {
+  buildTogetherCells,
   bytesToDataUrl,
+  composeCell,
   participantGrid,
   renderTogetherStrip,
-  shotCells,
-  togetherMetrics,
   type TogetherFrame,
 } from "./together-render.ts";
+import type { DecodedFrame } from "./frame-image.ts";
 
 /** `createCanvas2D` falls back to an HTML canvas only when `document` exists. */
 (globalThis as unknown as { document: unknown }).document = {
   createElement: () => createCanvas(1, 1),
 };
+
+const FRAME_ID = "classic-frame1";
+const FRAME = getFrame(FRAME_ID);
+assert.ok(FRAME);
+const FRAME_IMAGE = await loadImage(
+  join(process.cwd(), "public", FRAME.overlay.src.replace(/^\//, "")),
+);
+seedFrameImage(
+  FRAME.overlay.src,
+  FRAME_IMAGE as unknown as CanvasImageSource,
+  FRAME_IMAGE.width,
+  FRAME_IMAGE.height,
+);
 
 const WIDTH = 640;
 const HEIGHT = 480;
@@ -63,82 +80,149 @@ const SQUAD = [
   { id: "peer-d", name: "Guest 4" },
 ];
 
-test("together layouts expose deterministic metrics", () => {
-  const duo = togetherMetrics("duo-strip", 2, 4, 1);
-  assert.deepEqual([duo.width, duo.height], [1080, 1920]);
-  assert.equal(duo.participantColumns, 2);
-  assert.equal(duo.participantRows, 1);
+async function framesFor(
+  participants: { id: string }[],
+  colors: string[],
+): Promise<TogetherFrame[]> {
+  const frames: TogetherFrame[] = [];
+  for (let shot = 0; shot < 4; shot += 1) {
+    for (const [index, participant] of participants.entries()) {
+      frames.push(
+        await makeFrame(participant.id, shot, colors[index % colors.length]!),
+      );
+    }
+  }
+  return frames;
+}
 
-  const squad = togetherMetrics("squad-grid", 4, 4, 2);
-  assert.deepEqual([squad.width, squad.height], [2160, 2700]);
-  assert.equal(squad.participantColumns, 2);
-  assert.equal(squad.participantRows, 2);
+function config(
+  frames: TogetherFrame[],
+  overrides: Partial<{
+    participants: typeof PARTICIPANTS;
+    composition: "split" | "rotate";
+    shotsCount: number;
+  }> = {},
+) {
+  return {
+    frameId: FRAME_ID,
+    composition: overrides.composition ?? ("split" as const),
+    shotsCount: overrides.shotsCount ?? 4,
+    participants: overrides.participants ?? PARTICIPANTS,
+    frames,
+  };
+}
 
-  assert.equal(shotCells(duo).length, 4);
-  assert.equal(shotCells(squad).length, 4);
+test("participant grid matches the split-screen rules", () => {
+  assert.deepEqual(participantGrid(1), { columns: 1, rows: 1 });
   assert.deepEqual(participantGrid(2), { columns: 2, rows: 1 });
   assert.deepEqual(participantGrid(3), { columns: 2, rows: 2 });
   assert.deepEqual(participantGrid(4), { columns: 2, rows: 2 });
 });
 
-test("the same frames compose byte-identically every time", async () => {
-  const frames: TogetherFrame[] = [];
-  for (let shot = 0; shot < 4; shot += 1) {
-    frames.push(await makeFrame("peer-a", shot, "#c86a4a"));
-    frames.push(await makeFrame("peer-b", shot, "#4a6a8f"));
+test("composeCell draws split participants and rotates one per shot", async () => {
+  const frames = await framesFor(PARTICIPANTS, ["#ff0000", "#0000ff"]);
+  const decoded = new Map<string, DecodedFrame>();
+  for (const frame of frames) {
+    decoded.set(
+      `${frame.shot}:${frame.participantId}`,
+      {
+        image: (await loadImage(Buffer.from(frame.bytes))) as unknown as CanvasImageSource,
+        width: WIDTH,
+        height: HEIGHT,
+      },
+    );
   }
-  const config = {
-    layoutId: "duo-strip" as const,
-    participants: PARTICIPANTS,
-    shots: 4,
-    frames,
-  };
 
-  const first = await renderTogetherStrip(config, 1);
-  const second = await renderTogetherStrip(config, 1);
-  const resized = await renderTogetherStrip(config, 2);
+  const split = createCanvas(200, 100);
+  const splitContext = split.getContext("2d");
+  composeCell(splitContext as never, 200, 100, 0, PARTICIPANTS, "split", decoded);
+  const splitData = splitContext.getImageData(0, 0, 200, 100).data;
+  const left = (50 * 200 + 30) * 4;
+  const right = (50 * 200 + 170) * 4;
+  assert.ok(splitData[left]! > 150 && splitData[left + 2]! < 100);
+  assert.ok(splitData[right + 2]! > 150 && splitData[right]! < 100);
 
-  assert.equal(first.width, 1080);
-  assert.equal(first.height, 1920);
-  assert.equal(resized.width, 2160);
-  assert.equal(resized.height, 3840);
-  assert.deepEqual(
-    encodePng(first as unknown as { encodeSync: (type: "png") => Buffer }),
-    encodePng(second as unknown as { encodeSync: (type: "png") => Buffer }),
+  const rotate = createCanvas(200, 100);
+  const rotateContext = rotate.getContext("2d");
+  composeCell(
+    rotateContext as never,
+    200,
+    100,
+    1,
+    PARTICIPANTS,
+    "rotate",
+    decoded,
   );
+  const rotateData = rotateContext.getImageData(0, 0, 200, 100).data;
+  const center = (50 * 200 + 100) * 4;
+  assert.ok(rotateData[center + 2]! > 150 && rotateData[center]! < 100);
 });
 
-test("missing frames fall back to a deterministic avatar placeholder", async () => {
-  const frames: TogetherFrame[] = [];
-  for (let shot = 0; shot < 4; shot += 1) {
-    frames.push(await makeFrame("peer-a", shot, "#c86a4a"));
-  }
+test("strip size follows the solo frame and scales exactly", async () => {
+  const frames = await framesFor(PARTICIPANTS, ["#c86a4a", "#4a6a8f"]);
+  const one = await renderTogetherStrip(config(frames), 1);
+  const two = await renderTogetherStrip(config(frames), 2);
+  const metrics = stripMetrics(FRAME, 1);
+
+  assert.deepEqual([one.width, one.height], [metrics.width, metrics.height]);
+  assert.deepEqual([two.width, two.height], [
+    metrics.width * 2,
+    metrics.height * 2,
+  ]);
+
+  const cells = await buildTogetherCells(config(frames), 1);
+  assert.equal(cells.length, 4);
+  assert.equal(cells[0]!.canvas.width, Math.round(metrics.slots[0]!.width));
+});
+
+test("the same settings and frames compose byte-identically", async () => {
+  const frames = await framesFor(SQUAD, [
+    "#c86a4a",
+    "#4a6a8f",
+    "#6b8f71",
+    "#b5794f",
+  ]);
+
+  const first = await renderTogetherStrip(
+    config(frames, { participants: SQUAD }),
+    1,
+  );
+  const second = await renderTogetherStrip(
+    config(frames, { participants: SQUAD }),
+    1,
+  );
+  const rotated = await renderTogetherStrip(
+    config(frames, { participants: SQUAD, composition: "rotate" }),
+    1,
+  );
+
+  const firstPng = encodePng(
+    first as unknown as { encodeSync: (type: "png") => Buffer },
+  );
+  const secondPng = encodePng(
+    second as unknown as { encodeSync: (type: "png") => Buffer },
+  );
+  const rotatedPng = encodePng(
+    rotated as unknown as { encodeSync: (type: "png") => Buffer },
+  );
+
+  assert.deepEqual(firstPng, secondPng);
+  assert.notDeepEqual(firstPng, rotatedPng);
+});
+
+test("missing frames become deterministic placeholder avatars", async () => {
+  const frames = await framesFor(PARTICIPANTS, ["#c86a4a", "#4a6a8f"]);
 
   const withHole = await renderTogetherStrip(
-    {
-      layoutId: "squad-grid",
-      participants: SQUAD,
-      shots: 4,
-      frames,
-    },
+    config(frames, { participants: SQUAD }),
     1,
   );
   const again = await renderTogetherStrip(
-    {
-      layoutId: "squad-grid",
-      participants: SQUAD,
-      shots: 4,
-      frames,
-    },
+    config(frames, { participants: SQUAD }),
     1,
   );
   const allPlaceholders = await renderTogetherStrip(
-    {
-      layoutId: "squad-grid",
-      participants: SQUAD,
-      shots: 4,
-      frames: [],
-    },
+    config([], { participants: SQUAD }),
     1,
   );
 
@@ -154,55 +238,4 @@ test("missing frames fall back to a deterministic avatar placeholder", async () 
 
   assert.deepEqual(holes, holesAgain);
   assert.notDeepEqual(holes, placeholders);
-});
-
-test("duo-strip keeps two camera panes in every shot", async () => {
-  const frames: TogetherFrame[] = [];
-  for (let shot = 0; shot < 4; shot += 1) {
-    frames.push(await makeFrame("peer-a", shot, "#ff0000"));
-    frames.push(await makeFrame("peer-b", shot, "#0000ff"));
-  }
-
-  const canvas = await renderTogetherStrip(
-    {
-      layoutId: "duo-strip",
-      participants: PARTICIPANTS,
-      shots: 4,
-      frames,
-    },
-    1,
-  );
-  const context = (
-    canvas as unknown as {
-      getContext: (kind: "2d") => {
-        getImageData: (
-          x: number,
-          y: number,
-          w: number,
-          h: number,
-        ) => { data: Uint8Array };
-      };
-    }
-  ).getContext("2d");
-
-  const metrics = togetherMetrics("duo-strip", 2, 4, 1);
-  const cell = shotCells(metrics)[0]!;
-  const inner = 8;
-  const paneWidth = (cell.width - inner * 2 - 8) / 2;
-  const y = Math.round(cell.y + cell.height / 2);
-  const left = context.getImageData(
-    Math.round(cell.x + inner + paneWidth / 2),
-    y,
-    1,
-    1,
-  ).data;
-  const right = context.getImageData(
-    Math.round(cell.x + inner + paneWidth + 8 + paneWidth / 2),
-    y,
-    1,
-    1,
-  ).data;
-
-  assert.ok(left[0]! > 180 && left[2]! < 90, "left pane is red");
-  assert.ok(right[2]! > 180 && right[0]! < 90, "right pane is blue");
 });

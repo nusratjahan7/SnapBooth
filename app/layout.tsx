@@ -5,9 +5,9 @@ import {
   Mulish,
   Parisienne,
 } from "next/font/google";
-import { AnnouncementBar } from "@/components/layout/announcement-bar";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
+import { Analytics } from "@/components/analytics/analytics";
+import { SiteChrome } from "@/components/layout/site-chrome";
+import { ServiceWorkerRegister } from "@/components/pwa/service-worker-register";
 import { SITE } from "@/lib/content";
 import "./globals.css";
 
@@ -40,14 +40,36 @@ const caption = Caveat({
   display: "swap",
 });
 
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://snapbooth.example";
+
 export const metadata: Metadata = {
-  metadataBase: new URL("https://snapbooth.example"),
+  metadataBase: new URL(SITE_URL),
   title: {
     default: `${SITE.name} — the online photobooth for moments together`,
     template: `%s · ${SITE.name}`,
   },
   description: SITE.tagline,
   applicationName: SITE.name,
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [
+      {
+        url: "/icons/apple-touch-icon.png",
+        sizes: "180x180",
+        type: "image/png",
+      },
+    ],
+  },
+  appleWebApp: {
+    capable: true,
+    title: SITE.name,
+    statusBarStyle: "default",
+  },
   keywords: [
     "online photobooth",
     "virtual photo booth",
@@ -55,7 +77,6 @@ export const metadata: Metadata = {
     "photo strip",
     "browser photobooth",
   ],
-  alternates: { canonical: "/" },
   openGraph: {
     title: `${SITE.name} — the online photobooth for moments together`,
     description: SITE.tagline,
@@ -91,10 +112,9 @@ export default function RootLayout({
         >
           Skip to content
         </a>
-        <AnnouncementBar />
-        <SiteHeader />
-        <main id="main">{children}</main>
-        <SiteFooter />
+        <SiteChrome>{children}</SiteChrome>
+        <Analytics />
+        <ServiceWorkerRegister />
       </body>
     </html>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import {
   useEffect,
   useRef,
@@ -42,12 +43,22 @@ import { useBoothStore } from "@/lib/strip/booth-store";
 import { getFrame } from "@/lib/strip/frames";
 import {
   clampStickerSize,
-  createSticker,
   getSticker,
-  STICKERS,
   type Sticker,
 } from "@/lib/strip/stickers";
+import { track } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
+
+/** The tray and its catalogue load only when the result step needs them. */
+const StickerTray = dynamic(() => import("@/components/booths/sticker-tray"), {
+  ssr: false,
+  loading: () => (
+    <div
+      aria-hidden="true"
+      className="mt-2 h-[3.6rem] animate-pulse border border-line bg-surface"
+    />
+  ),
+});
 
 /** Renders are synchronous, so let the caption input settle before drawing. */
 const PREVIEW_DEBOUNCE_MS = 160;
@@ -213,9 +224,11 @@ export function ResultStep() {
     try {
       if (action === "png") {
         await downloadPng(config, shots, filename);
+        track("strip_downloaded", { format: "png", layout: frame.layout });
         setToast({ kind: "success", message: "PNG downloaded." });
       } else if (action === "jpg") {
         await downloadJpg(config, shots, filename);
+        track("strip_downloaded", { format: "jpg", layout: frame.layout });
         setToast({ kind: "success", message: "JPG downloaded." });
       } else if (action === "share") {
         const result = await shareFile(config, shots, {
@@ -236,6 +249,7 @@ export function ResultStep() {
         setToast({ kind: "success", message: "Copied to your clipboard." });
       } else {
         await downloadPrintSheet(config, shots, `${filename}-print-sheet`);
+        track("strip_downloaded", { format: "print", layout: frame.layout });
         setToast({
           kind: "success",
           message: `Print sheet downloaded (${PRINT_SHEET.width} × ${PRINT_SHEET.height} px).`,
@@ -360,8 +374,7 @@ export function ResultStep() {
     }
   };
 
-  const addStickerToStrip = (stickerId: string) => {
-    const sticker = createSticker(stickerId);
+  const addStickerToStrip = (sticker: Sticker) => {
     addSticker(sticker);
     setSelectedSticker(sticker.id);
   };
@@ -611,26 +624,7 @@ export function ResultStep() {
                   </button>
                 </div>
 
-                <div className="mt-2 grid grid-cols-4 gap-1.5">
-                  {STICKERS.map((sticker) => (
-                    <button
-                      key={sticker.id}
-                      type="button"
-                      onClick={() => addStickerToStrip(sticker.id)}
-                      aria-label={`Add ${sticker.name} sticker`}
-                      title={`Add ${sticker.name} sticker`}
-                      className="grid aspect-square place-items-center border border-line-strong bg-paper p-1.5 transition-colors hover:border-ink"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={sticker.src}
-                        alt=""
-                        draggable={false}
-                        className="size-full select-none object-contain"
-                      />
-                    </button>
-                  ))}
-                </div>
+                <StickerTray onAdd={addStickerToStrip} />
 
                 <p className="mt-2 text-[0.58rem] leading-relaxed text-ink-soft">
                   Tap to add. Drag to move; the round handles resize and rotate.

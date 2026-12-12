@@ -2,23 +2,37 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { describeCameraError } from "@/lib/camera/errors";
+import { playShutter, primeShutter } from "@/lib/camera/shutter";
+import { track } from "@/lib/analytics";
+import {
+  downloadJpg,
+  downloadPng,
+  downloadPrintSheet,
+  shareFile,
+} from "@/lib/export";
+import { DEFAULT_LOOK, type FilterId } from "@/lib/filters/types";
 import { clearFrameImageCache } from "@/lib/strip/frame-image";
-import { togetherLayoutForCapacity } from "@/lib/strip/layouts";
+import { getFrame } from "@/lib/strip/frames";
+import { useBoothStore } from "@/lib/strip/booth-store";
 import { canvasToUrl } from "@/lib/strip/render";
 import {
+  buildTogetherCells,
+  bytesToDataUrl,
   renderTogetherStrip,
   type TogetherFrame,
 } from "@/lib/strip/together-render";
-import type { TogetherLayoutId } from "@/lib/strip/types";
 import { captureVideoFrame, type CapturedFrame } from "./capture.ts";
 import { getClientId } from "./client-id.ts";
 import { FALLBACK_ICE_SERVERS, fetchIceServers } from "./ice.ts";
-import type {
-  CaptureStartedEvent,
-  IceServerConfig,
-  RoomParticipant,
-  RoomSnapshot,
-  SignalData,
+import {
+  DEFAULT_ROOM_SETTINGS,
+  type CaptureStartedEvent,
+  type FrameSuggestion,
+  type IceServerConfig,
+  type RoomParticipant,
+  type RoomSettings,
+  type RoomSnapshot,
+  type SignalData,
 } from "./protocol.ts";
 import { createSignalSocket, type SignalSocket } from "./socket.ts";
 
@@ -51,7 +65,11 @@ export type CaptureView = {
   failures: number;
   missingSelf: boolean;
   error: string | null;
+  /** Local captured frames, newest last, for the capture rail. */
+  thumbs: string[];
 };
+
+export type TogetherExportFormat = "png" | "jpg" | "print" | "share";
 
 export type TogetherRoom = {
   status: RoomStatus;
@@ -60,6 +78,13 @@ export type TogetherRoom = {
   hostId: string | null;
   capacity: number;
   participants: RoomParticipant[];
+  settings: RoomSettings;
+  settingsError: string | null;
+  suggestions: Record<string, string>;
+  localFilter: FilterId;
+  zoom: number;
+  /** True while a countdown/composition makes the settings immutable. */
+  settingsLocked: boolean;
   localStream: MediaStream | null;
   remoteStreams: Record<string, MediaStream>;
   ready: boolean;
@@ -72,6 +97,11 @@ export type TogetherRoom = {
   retryCamera: () => void;
   startCapture: () => void;
   retakeCapture: () => void;
+  updateSettings: (patch: Partial<RoomSettings>) => void;
+  suggestFrame: (frameId: string) => void;
+  setLocalFilter: (filter: FilterId) => void;
+  setZoom: (zoom: number) => void;
+  exportStrip: (format: TogetherExportFormat) => Promise<void>;
 };
 
 const CAMERA_CONSTRAINTS: MediaStreamConstraints = {
@@ -124,6 +154,7 @@ type CaptureSession = {
   shots: number;
   intervalMs: number;
   participants: RoomParticipant[];
+  settings: RoomSettings;
   included: boolean;
   lastAt: number;
   timers: number[];
@@ -142,11 +173,8 @@ const initialCapture = (): CaptureView => ({
   failures: 0,
   missingSelf: false,
   error: null,
+  thumbs: [],
 });
-
-function layoutIdForCapacity(capacity: number): TogetherLayoutId {
-  return togetherLayoutForCapacity(capacity).id as TogetherLayoutId;
-}
 
 /**
  * One Duo/Squad room: signaling, mesh video, data channels, and the
@@ -170,6 +198,13 @@ export function useTogetherRoom(code: string): TogetherRoom {
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const [roundTripMs, setRoundTripMs] = useState(0);
   const [capture, setCapture] = useState<CaptureView>(initialCapture);
+  const [settings, setSettings] = useState<RoomSettings>(
+    DEFAULT_ROOM_SETTINGS,
+  );
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [suggestions, setSuggestions] = useState<Record<string, string>>({});
+  const [localFilter, setLocalFilterState] = useState<FilterId>("original");
+  const [zoom, setZoomState] = useState(1);
   const [attempt, setAttempt] = useState(0);
 
   const socketRef = useRef<SignalSocket | null>(null);
@@ -177,8 +212,28 @@ export function useTogetherRoom(code: string): TogetherRoom {
   const selfIdRef = useRef<string | null>(null);
   const capacityRef = useRef(4);
   const offsetRef = useRef(0);
+  const phaseRef = useRef(capture.phase);
+  const settingsRef = useRef<RoomSettings>(DEFAULT_ROOM_SETTINGS);
+  const localFilterRef = useRef<FilterId>("original");
+  const zoomRef = useRef(1);
+  const exportStripRef = useRef<
+    ((format: TogetherExportFormat) => Promise<void>) | null
+  >(null);
 
   capacityRef.current = capacity;
+  phaseRef.current = capture.phase;
+  settingsRef.current = settings;
+
+  const setLocalFilter = useCallback((filter: FilterId) => {
+    localFilterRef.current = filter;
+    setLocalFilterState(filter);
+  }, []);
+
+  const setZoom = useCallback((next: number) => {
+    const safe = Math.max(0.5, Math.min(2, next));
+    zoomRef.current = safe;
+    setZoomState(safe);
+  }, []);
 
   const toggleReady = useCallback(() => {
     const socket = socketRef.current;
@@ -203,13 +258,34 @@ export function useTogetherRoom(code: string): TogetherRoom {
   const startCapture = useCallback(() => {
     const socket = socketRef.current;
     if (!socket?.connected) return;
+
+    const chosen = settingsRef.current;
+    const frame = getFrame(chosen.frameId);
+    if (!frame) {
+      setCapture((current) => ({
+        ...current,
+        error: "Choose a frame before starting.",
+      }));
+      return;
+    }
+    const shots = Math.min(chosen.shotsCount, frame.windows.length);
+    if (shots < 1) {
+      setCapture((current) => ({
+        ...current,
+        error: "This frame has no photo slots.",
+      }));
+      return;
+    }
+
+    const countdown = Math.max(1, Math.min(10, chosen.countdownSec));
+    primeShutter();
     setCapture((current) => ({ ...current, error: null }));
     socket.emit(
       "capture:start",
       {
-        shots: togetherLayoutForCapacity(capacityRef.current).shots,
-        leadMs: CAPTURE_LEAD_MS,
-        intervalMs: CAPTURE_INTERVAL_MS,
+        shots,
+        leadMs: countdown * 1000 + 400,
+        intervalMs: countdown * 1000 + 1600,
       },
       (result) => {
         if (result.ok) return;
@@ -222,6 +298,35 @@ export function useTogetherRoom(code: string): TogetherRoom {
         }));
       },
     );
+  }, []);
+
+  const updateSettings = useCallback((patch: Partial<RoomSettings>) => {
+    const socket = socketRef.current;
+    if (!socket?.connected) return;
+    setSettingsError(null);
+    socket.emit("settings:update", patch, (result) => {
+      if (!result.ok) {
+        setSettingsError(
+          result.reason === "locked"
+            ? "Settings are locked while the strip is being captured."
+            : result.reason === "not-host"
+              ? "Only the host can change the strip."
+              : "That selection isn't available.",
+        );
+        return;
+      }
+      setSettings(result.settings);
+    });
+  }, []);
+
+  const suggestFrame = useCallback((frameId: string) => {
+    socketRef.current?.emit("settings:suggest", { frameId });
+  }, []);
+
+  const exportStrip = useCallback((format: TogetherExportFormat) => {
+    const run = exportStripRef.current;
+    if (!run) return Promise.reject(new Error("The strip is not ready."));
+    return run(format);
   }, []);
 
   useEffect(() => {
@@ -261,6 +366,8 @@ export function useTogetherRoom(code: string): TogetherRoom {
     setServerOffsetMs(0);
     setRoundTripMs(0);
     setCapture(initialCapture());
+    setSettingsError(null);
+    setSuggestions({});
 
     const serverNow = () => Date.now() + offsetRef.current;
     const frameKey = (shot: number, participantId: string) =>
@@ -696,6 +803,8 @@ export function useTogetherRoom(code: string): TogetherRoom {
       setParticipants(snapshot.participants);
       setHostId(snapshot.hostId);
       setCapacity(snapshot.capacity);
+      setSettings(snapshot.settings);
+      setSettingsError(null);
 
       const present = new Set(snapshot.participants.map((entry) => entry.id));
       for (const peerId of [...peers.keys()]) {
@@ -734,15 +843,22 @@ export function useTogetherRoom(code: string): TogetherRoom {
 
       const capturedAt = serverNow();
       const targetAt = current.startAt + shot * current.intervalMs;
-      const track = local?.getVideoTracks()[0];
+      const videoTrack = local?.getVideoTracks()[0];
       const cameraLive = Boolean(
-        track && track.readyState === "live" && track.enabled,
+        videoTrack && videoTrack.readyState === "live" && videoTrack.enabled,
       );
 
       let frame: CapturedFrame | null = null;
       if (cameraLive && captureVideo) {
         try {
-          frame = await captureVideoFrame(captureVideo);
+          frame = await captureVideoFrame(
+            captureVideo,
+            {
+              ...DEFAULT_LOOK,
+              filter: localFilterRef.current,
+            },
+            zoomRef.current,
+          );
         } catch {
           frame = null;
         }
@@ -775,6 +891,25 @@ export function useTogetherRoom(code: string): TogetherRoom {
       };
       storeFrame(stored);
       sendFrameToSession(stored);
+      if (useBoothStore.getState().soundEnabled) playShutter();
+      if (typeof navigator !== "undefined" && navigator.vibrate) {
+        navigator.vibrate(20);
+      }
+      const thumb = bytesToDataUrl(frame.bytes);
+      setCapture((previous) =>
+        previous.phase === "countdown"
+          ? {
+              ...previous,
+              shotIndex: shot + 1,
+              thumbs: [...previous.thumbs, thumb].slice(-previous.shotCount),
+            }
+          : previous,
+      );
+      track("shot_taken", {
+        shot: shot + 1,
+        total: current.shots,
+        layout: "together",
+      });
       console.info("[snapbooth] capture timing", {
         shot,
         participantId: self,
@@ -860,12 +995,16 @@ export function useTogetherRoom(code: string): TogetherRoom {
       try {
         // Decoded frame bitmaps are large and keyed by unique data URLs, so
         // clear them after every round instead of letting retakes pile up.
-        const canvas = await renderTogetherStrip({
-          layoutId: layoutIdForCapacity(capacityRef.current),
-          participants: current.participants,
-          shots: current.shots,
-          frames: collected,
-        }).finally(clearFrameImageCache);
+        const canvas = await renderTogetherStrip(
+          {
+            frameId: current.settings.frameId,
+            composition: current.settings.composition,
+            shotsCount: current.shots,
+            participants: current.participants,
+            frames: collected,
+          },
+          1,
+        ).finally(clearFrameImageCache);
         const url = await canvasToUrl(canvas);
         if (disposed || session !== current) return;
         setCapture((previous) => ({
@@ -892,6 +1031,63 @@ export function useTogetherRoom(code: string): TogetherRoom {
       }
     };
 
+    const runExport = async (format: TogetherExportFormat) => {
+      const current = session;
+      if (!current) throw new Error("The strip is not ready yet.");
+
+      const collected: TogetherFrame[] = [];
+      for (const participant of current.participants) {
+        for (let shot = 0; shot < current.shots; shot += 1) {
+          const stored = frames.get(frameKey(shot, participant.id));
+          if (!stored) continue;
+          collected.push({
+            participantId: stored.participantId,
+            shot: stored.shot,
+            capturedAt: stored.capturedAt,
+            bytes: stored.bytes,
+          });
+        }
+      }
+
+      const config = {
+        frameId: current.settings.frameId,
+        composition: current.settings.composition,
+        shotsCount: current.shots,
+        participants: current.participants,
+        frames: collected,
+      };
+      const renderConfig = { frameId: current.settings.frameId };
+      const filename = `snapbooth-together-${code}`;
+
+      try {
+        const cells = await buildTogetherCells(config, 2);
+        if (format === "png") {
+          await downloadPng(renderConfig, cells, filename);
+        } else if (format === "jpg") {
+          await downloadJpg(renderConfig, cells, filename);
+        } else if (format === "print") {
+          await downloadPrintSheet(
+            renderConfig,
+            cells,
+            `${filename}-print-sheet`,
+          );
+        } else {
+          await shareFile(renderConfig, cells, {
+            filename,
+            title: "SnapBooth strip",
+            text: "Our SnapBooth strip",
+          });
+        }
+        track("strip_downloaded", {
+          format,
+          layout: current.settings.layoutId,
+        });
+      } finally {
+        clearFrameImageCache();
+      }
+    };
+    exportStripRef.current = runExport;
+
     const beginCapture = (event: CaptureStartedEvent) => {
       if (disposed) return;
       if (session) clearTimers(session);
@@ -907,11 +1103,13 @@ export function useTogetherRoom(code: string): TogetherRoom {
       );
       const lastAt =
         event.startAt + Math.max(0, event.shots - 1) * event.intervalMs;
+      let lastTick: number | null = null;
       const next: CaptureSession = {
         startAt: event.startAt,
         shots: event.shots,
         intervalMs: event.intervalMs,
         participants: event.participants,
+        settings: event.settings,
         included,
         lastAt,
         timers: [],
@@ -919,6 +1117,8 @@ export function useTogetherRoom(code: string): TogetherRoom {
         retried: new Set(),
       };
       session = next;
+      setSettings(event.settings);
+      setSuggestions({});
 
       setCapture({
         phase: included ? "countdown" : "waiting",
@@ -931,7 +1131,17 @@ export function useTogetherRoom(code: string): TogetherRoom {
         failures: 0,
         missingSelf: false,
         error: null,
+        thumbs: [],
       });
+
+      if (included) {
+        track("booth_started", {
+          layout: event.settings.layoutId,
+          shots: event.shots,
+          participants: event.participants.length,
+          composition: event.settings.composition,
+        });
+      }
 
       if (!included) {
         console.info("[snapbooth] capture started before this guest joined", {
@@ -954,8 +1164,7 @@ export function useTogetherRoom(code: string): TogetherRoom {
 
       const updateCountdown = () => {
         if (session !== next || disposed) return;
-        const now = serverNow();
-        let nextAt: number | null = null;
+        const now = serverNow();        let nextAt: number | null = null;
         let upcoming = next.shots;
         for (let shot = 0; shot < next.shots; shot += 1) {
           const at = next.startAt + shot * next.intervalMs;
@@ -976,6 +1185,12 @@ export function useTogetherRoom(code: string): TogetherRoom {
         }
 
         const countdown = Math.max(1, Math.ceil((nextAt - now) / 1000));
+        if (countdown !== lastTick) {
+          lastTick = countdown;
+          if (typeof navigator !== "undefined" && navigator.vibrate) {
+            navigator.vibrate(10);
+          }
+        }
         setCapture((previous) =>
           previous.countdown === countdown && previous.shotIndex === upcoming
             ? previous
@@ -1144,7 +1359,27 @@ export function useTogetherRoom(code: string): TogetherRoom {
 
       target.on("room:state", (snapshot) => {
         if (disposed) return;
+        const before = settingsRef.current;
         applySnapshot(snapshot);
+        // Style changes after a strip is composed re-render it from the frames
+        // already captured, so the result matches the selected frame.
+        if (
+          phaseRef.current === "complete" &&
+          session &&
+          (before.frameId !== snapshot.settings.frameId ||
+            before.composition !== snapshot.settings.composition)
+        ) {
+          session.settings = snapshot.settings;
+          void composeSession(session);
+        }
+      });
+
+      target.on("settings:suggestion", (suggestion: FrameSuggestion) => {
+        if (disposed) return;
+        setSuggestions((current) => ({
+          ...current,
+          [suggestion.participantId]: suggestion.frameId,
+        }));
       });
 
       target.on("signal", ({ from, data }) => {
@@ -1171,6 +1406,7 @@ export function useTogetherRoom(code: string): TogetherRoom {
         target.disconnect();
       }
       socketRef.current = null;
+      exportStripRef.current = null;
       for (const peer of peers.values()) {
         peer.onicecandidate = null;
         peer.ontrack = null;
@@ -1208,6 +1444,13 @@ export function useTogetherRoom(code: string): TogetherRoom {
     hostId,
     capacity,
     participants,
+    settings,
+    settingsError,
+    suggestions,
+    localFilter,
+    zoom,
+    settingsLocked:
+      capture.phase === "countdown" || capture.phase === "composing",
     localStream,
     remoteStreams,
     ready,
@@ -1218,5 +1461,10 @@ export function useTogetherRoom(code: string): TogetherRoom {
     retryCamera,
     startCapture,
     retakeCapture: startCapture,
+    updateSettings,
+    suggestFrame,
+    setLocalFilter,
+    setZoom,
+    exportStrip,
   };
 }

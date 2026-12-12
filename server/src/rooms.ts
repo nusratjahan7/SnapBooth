@@ -1,8 +1,10 @@
 import {
+  DEFAULT_ROOM_SETTINGS,
   MAX_ROOM_CAPACITY,
   MIN_ROOM_CAPACITY,
   type CaptureStartedEvent,
   type RoomParticipant,
+  type RoomSettings,
   type RoomSnapshot,
 } from "../../lib/together/protocol.ts";
 
@@ -23,6 +25,8 @@ export type Room = {
   participants: Map<string, RoomMember>;
   createdAt: number;
   lastActiveAt: number;
+  /** Layout/frame/capture choices. Settings only — never photos. */
+  settings: RoomSettings;
   /**
    * Timing/roster of the capture currently running. No frames are stored —
    * this only lets a late joiner learn that a capture is already in progress.
@@ -103,6 +107,7 @@ export class RoomRegistry {
       participants: new Map(),
       createdAt: now,
       lastActiveAt: now,
+      settings: { ...DEFAULT_ROOM_SETTINGS },
     };
     this.rooms.set(code, room);
     return room;
@@ -198,6 +203,7 @@ export class RoomRegistry {
         name: member.name,
         ready: member.ready,
       })),
+      settings: { ...room.settings },
       serverTime: this.clock(),
     };
   }

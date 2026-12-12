@@ -1,9 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Loader2, Users } from "lucide-react";
+import { ChevronRight, Loader2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BOOTH_MODES } from "@/lib/strip/layouts";
 import {
@@ -98,9 +97,9 @@ export function CreateRoom({ initialMode = "squad" }: CreateRoomProps) {
   };
 
   return (
-    <div className="mt-8">
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,300px)] lg:items-start">
-        <div className="grid gap-4 sm:grid-cols-2">
+    <div className="mt-5 space-y-3">
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)] lg:items-start">
+        <div className="overflow-hidden rounded-2xl border border-line-strong bg-paper">
           {BOOTH_MODES.map((mode) => {
             const id = mode.id as ModeId;
             const recommended = id === initialMode;
@@ -113,45 +112,42 @@ export function CreateRoom({ initialMode = "squad" }: CreateRoomProps) {
                 onClick={() => create(id)}
                 disabled={creating !== null}
                 className={cn(
-                  "group flex flex-col border p-5 text-left transition-colors duration-300 disabled:opacity-60",
-                  recommended
-                    ? "border-ink bg-surface"
-                    : "border-line-strong bg-paper hover:border-ink",
+                  "flex min-h-[76px] w-full items-center gap-3 border-b border-line px-4 py-3 text-left transition-colors last:border-b-0 active:bg-surface disabled:opacity-60",
+                  recommended && "bg-surface/60",
                 )}
               >
-                <span className="flex items-start justify-between gap-3">
-                  <span className="font-display text-xl leading-tight font-medium tracking-[0.05em] uppercase">
-                    {mode.name}
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-ink">
+                  <Users className="size-4" strokeWidth={1.8} aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-2 text-[0.72rem] font-semibold tracking-[0.08em] uppercase">
+                    {mode.name.replace(" Booth", "")}
+                    <span className="rounded-full border border-line-strong px-1.5 py-0.5 text-[0.44rem] font-semibold tracking-[0.1em] text-ink-soft">
+                      {mode.capacity}
+                    </span>
                   </span>
-                  <span className="inline-flex items-center gap-1.5 border border-line-strong px-2 py-1 text-[0.52rem] font-semibold tracking-[0.18em] text-ink-soft uppercase">
-                    <Users className="size-2.5" strokeWidth={2} aria-hidden="true" />
-                    {mode.capacity}
+                  <span className="mt-0.5 line-clamp-2 block text-[0.68rem] leading-snug text-ink-soft">
+                    {mode.description}
                   </span>
                 </span>
-
-                <span className="mt-3 text-xs leading-relaxed text-ink-soft">
-                  {mode.description}
-                </span>
-
-                <span className="mt-5 inline-flex items-center gap-2 text-[0.58rem] font-semibold tracking-[0.22em] uppercase">
-                  {busy ? (
-                    <Loader2 className="size-3 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <ArrowRight className="size-3" aria-hidden="true" />
-                  )}
-                  {busy ? "Opening room…" : `Start a ${id} room`}
-                </span>
+                {busy ? (
+                  <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" />
+                ) : (
+                  <ChevronRight className="size-4 shrink-0 text-ink-soft" aria-hidden="true" />
+                )}
               </button>
             );
           })}
         </div>
 
-        <aside className="border border-line bg-surface p-5">
-          <p className="eyebrow">Have a link?</p>
-          <form onSubmit={join} className="mt-3 space-y-2">
-            <label htmlFor="room-code" className="sr-only">
-              Room code
-            </label>
+        <form onSubmit={join} className="rounded-2xl border border-line p-4">
+          <label
+            htmlFor="room-code"
+            className="text-[0.54rem] font-semibold tracking-[0.2em] text-ink-soft uppercase"
+          >
+            Have a link?
+          </label>
+          <div className="mt-2 flex gap-2">
             <input
               id="room-code"
               value={code}
@@ -162,47 +158,32 @@ export function CreateRoom({ initialMode = "squad" }: CreateRoomProps) {
               placeholder="k7m2p9qa"
               autoComplete="off"
               spellCheck={false}
-              className="h-11 w-full border border-line-strong bg-paper px-3 font-mono text-sm tracking-[0.18em] text-ink uppercase outline-none transition-colors focus:border-ink"
+              className="h-11 min-w-0 flex-1 rounded-xl border border-line-strong bg-paper px-3 font-mono text-sm tracking-[0.16em] text-ink uppercase outline-none transition-colors focus:border-ink"
             />
-            <Button type="submit" variant="secondary" size="md" className="w-full">
-              Join room
+            <Button type="submit" size="md" className="shrink-0 px-4">
+              Join
             </Button>
-          </form>
+          </div>
           {joinError ? (
             <p role="alert" className="mt-2 text-xs text-brand">
               {joinError}
             </p>
           ) : null}
-          <p className="mt-4 text-xs leading-relaxed text-ink-soft">
-            Private by default. Rooms hold up to 4 people and close an hour after
-            the last person leaves. Video goes straight between browsers — the
-            server only exchanges connection details.
-          </p>
-          <p className="mt-3 text-xs leading-relaxed text-ink-soft">
-            On a strict network? Add a TURN relay in{" "}
-            <code className="text-[0.68rem] text-ink">server/.env</code>.
-          </p>
-        </aside>
+        </form>
       </div>
 
       {error ? (
         <p
           role="alert"
-          className="mt-6 border border-brand bg-brand-soft px-4 py-3 text-sm text-brand"
+          className="rounded-xl border border-brand bg-brand-soft px-3 py-2 text-xs leading-relaxed text-brand"
         >
           {error}
         </p>
       ) : null}
 
-      <p className="mt-6 text-xs leading-relaxed text-ink-soft">
-        Prefer a solo strip?{" "}
-        <Link
-          href="/booths"
-          className="text-ink underline decoration-line-strong underline-offset-4 hover:text-brand"
-        >
-          Build one on your own
-        </Link>
-        .
+      <p className="px-1 text-[0.64rem] leading-relaxed text-ink-soft">
+        Private by default. Up to 4 people; rooms close after an hour of
+        inactivity. Video stays peer-to-peer.
       </p>
     </div>
   );

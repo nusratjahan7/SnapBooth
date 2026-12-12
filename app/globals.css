@@ -9,10 +9,10 @@
   --color-surface: #f6f1ea;
   --color-surface-pink: #f3e5da;
   --color-ink: #2a2724;
-  --color-ink-soft: #86827a;
+  --color-ink-soft: #6a655d;
   --color-line: #e8e2d9;
   --color-line-strong: #d2cabf;
-  --color-brand: #9c5a3c;
+  --color-brand: #94552f;
   --color-brand-soft: #f3e5da;
   --color-accent-ink: #a4603f;
 
@@ -184,6 +184,17 @@
 
   .shadow-card {
     box-shadow: none;
+  }
+
+  .app-scroll {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .app-scroll::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
   }
 }
 

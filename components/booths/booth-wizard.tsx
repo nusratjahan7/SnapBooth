@@ -1,15 +1,43 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ExperienceStep } from "@/components/booths/experience-step";
-import { FrameStep } from "@/components/booths/frame-step";
-import { CaptureStep } from "@/components/booths/capture-step";
-import { ReviewStep } from "@/components/booths/review-step";
-import { ResultStep } from "@/components/booths/result-step";
 import { STEP_IDS, useBoothStore } from "@/lib/strip/booth-store";
 import { cn } from "@/lib/utils";
+
+// Only the step on screen is shipped; the rest arrive when the wizard advances.
+const FrameStep = dynamic(
+  () => import("@/components/booths/frame-step").then((m) => m.FrameStep),
+  { loading: () => <StepLoading label="Loading frames" /> },
+);
+const CaptureStep = dynamic(
+  () => import("@/components/booths/capture-step").then((m) => m.CaptureStep),
+  { loading: () => <StepLoading label="Waking the camera" /> },
+);
+const ReviewStep = dynamic(
+  () => import("@/components/booths/review-step").then((m) => m.ReviewStep),
+  { loading: () => <StepLoading label="Preparing your shots" /> },
+);
+const ResultStep = dynamic(
+  () => import("@/components/booths/result-step").then((m) => m.ResultStep),
+  { loading: () => <StepLoading label="Finishing the strip" /> },
+);
+
+function StepLoading({ label }: { label: string }) {
+  return (
+    <p
+      role="status"
+      aria-live="polite"
+      className="flex items-center justify-center gap-2 py-20 text-[0.58rem] font-semibold tracking-[0.22em] text-ink-soft uppercase"
+    >
+      <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+      {label}…
+    </p>
+  );
+}
 
 const STEP_META = [
   {
@@ -128,7 +156,7 @@ export function BoothWizard() {
                       ? "text-ink"
                       : done
                         ? "text-ink-soft hover:text-ink"
-                        : "text-ink-soft/60 hover:text-ink-soft",
+                        : "text-ink-soft hover:text-ink",
                   )}
                 >
                   <span
@@ -139,7 +167,7 @@ export function BoothWizard() {
                         ? "border-ink bg-ink text-paper"
                         : done
                           ? "border-ink-soft text-ink-soft"
-                          : "border-line-strong text-ink-soft/70",
+                          : "border-line-strong text-ink-soft",
                     )}
                   >
                     {index + 1}

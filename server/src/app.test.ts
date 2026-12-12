@@ -10,6 +10,7 @@ import type {
   RoomSnapshot,
   TimeSyncAck,
 } from "../../lib/together/protocol.ts";
+import { DEFAULT_ROOM_SETTINGS } from "../../lib/together/protocol.ts";
 import { createSignalingServer, type SignalingServer } from "./app.ts";
 
 async function startServer(): Promise<{ server: SignalingServer; url: string }> {
@@ -257,12 +258,21 @@ test("the host broadcasts one capture start and no frames", async () => {
     assert.ok(event.startAt >= before + 1_000);
     assert.equal(event.participants.length, 2);
 
-    // Only the T0 and roster cross the signaling service — never pixels.
+    // Only the T0, roster and strip settings cross the signaling service —
+    // never pixels.
     assert.deepEqual(Object.keys(event).sort(), [
       "intervalMs",
       "participants",
+      "settings",
       "shots",
       "startAt",
+    ]);
+    assert.deepEqual(Object.keys(event.settings).sort(), [
+      "composition",
+      "countdownSec",
+      "frameId",
+      "layoutId",
+      "shotsCount",
     ]);
     for (const participant of event.participants) {
       assert.deepEqual(Object.keys(participant).sort(), [
@@ -293,6 +303,7 @@ test("the host broadcasts one capture start and no frames", async () => {
     assert.deepEqual(Object.keys(lateCapture).sort(), [
       "intervalMs",
       "participants",
+      "settings",
       "shots",
       "startAt",
     ]);
@@ -306,6 +317,138 @@ test("the host broadcasts one capture start and no frames", async () => {
     a.disconnect();
     b.disconnect();
     late.disconnect();
+    await server.close();
+  }
+});
+
+test("host settings sync to guests in under 300ms and late joiners", async () => {
+  const { server, url } = await startServer();
+  const a = await connect(url);
+  const b = await connect(url);
+  const late = await connect(url);
+  try {
+    const code = await createRoom(a);
+    const ja = mustJoin(
+      await ask<JoinAck>(a, "room:join", { code, clientId: "client-settings-01" }),
+    );
+    const jb = mustJoin(
+      await ask<JoinAck>(b, "room:join", { code, clientId: "client-settings-02" }),
+    );
+
+    assert.deepEqual(jb.room.settings, DEFAULT_ROOM_SETTINGS);
+    assert.deepEqual(ja.room.settings, DEFAULT_ROOM_SETTINGS);
+
+    const update = {
+      layoutId: "grid" as const,
+      frameId: "grid-grid1",
+      shotsCount: 4,
+      countdownSec: 5,
+      composition: "split" as const,
+    };
+    const guestState = waitFor<RoomSnapshot>(b, "room:state", 1_000);
+    const started = Date.now();
+    const ack = await ask<{ ok: boolean }>(a, "settings:update", update);
+    assert.equal(ack.ok, true);
+
+    const broadcast = await guestState;
+    assert.ok(broadcast, "guest receives the new settings");
+    assert.ok(
+      Date.now() - started < 300,
+      "settings reach the guest in under 300ms",
+    );
+    assert.deepEqual(broadcast.settings, update);
+
+    const denied = await ask<{ ok: boolean; reason?: string }>(
+      b,
+      "settings:update",
+      { countdownSec: 3 },
+    );
+    assert.equal(denied.ok, false);
+    assert.equal(denied.reason, "not-host");
+
+    const smuggled = await ask<{ ok: boolean; reason?: string }>(
+      a,
+      "settings:update",
+      { photo: "data:image/jpeg;base64,AAAA" },
+    );
+    assert.equal(smuggled.ok, false);
+    assert.equal(smuggled.reason, "invalid");
+
+    const lateJoin = mustJoin(
+      await ask<JoinAck>(late, "room:join", {
+        code,
+        clientId: "client-settings-03",
+      }),
+    );
+    assert.deepEqual(lateJoin.room.settings, update);
+  } finally {
+    a.disconnect();
+    b.disconnect();
+    late.disconnect();
+    await server.close();
+  }
+});
+
+test("settings lock during a capture and survive a host handoff", async () => {
+  const { server, url } = await startServer();
+  const a = await connect(url);
+  const b = await connect(url);
+  try {
+    const code = await createRoom(a);
+    mustJoin(
+      await ask<JoinAck>(a, "room:join", { code, clientId: "client-lock-01" }),
+    );
+    mustJoin(
+      await ask<JoinAck>(b, "room:join", { code, clientId: "client-lock-02" }),
+    );
+
+    const startAck = await ask<CaptureStartAck>(a, "capture:start", {
+      shots: 4,
+      leadMs: 1_000,
+      intervalMs: 2_000,
+    });
+    assert.equal(startAck.ok, true);
+
+    const locked = await ask<{ ok: boolean; reason?: string }>(
+      a,
+      "settings:update",
+      { countdownSec: 5 },
+    );
+    assert.equal(locked.ok, false);
+    assert.equal(locked.reason, "locked");
+
+    // A fresh room for the handoff path (the previous one is locked).
+    const code2 = await createRoom(a);
+    mustJoin(
+      await ask<JoinAck>(a, "room:join", { code: code2, clientId: "client-hand-01" }),
+    );
+    const jb2 = mustJoin(
+      await ask<JoinAck>(b, "room:join", { code: code2, clientId: "client-hand-02" }),
+    );
+    const updated = await ask<{ ok: boolean }>(a, "settings:update", {
+      frameId: "classic-frame2",
+      countdownSec: 5,
+    });
+    assert.equal(updated.ok, true);
+
+    const hostChanged = new Promise<RoomSnapshot>((resolve) => {
+      const handler = (snapshot: RoomSnapshot) => {
+        if (snapshot.hostId === jb2.selfId) {
+          b.off("room:state", handler);
+          resolve(snapshot);
+        }
+      };
+      b.on("room:state", handler);
+    });
+    a.disconnect();
+    const afterLeave = await hostChanged;
+
+    assert.equal(afterLeave.hostId, jb2.selfId);
+    assert.equal(afterLeave.settings.frameId, "classic-frame2");
+    assert.equal(afterLeave.settings.countdownSec, 5);
+  } finally {
+    a.disconnect();
+    b.disconnect();
     await server.close();
   }
 });

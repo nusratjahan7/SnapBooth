@@ -5,6 +5,7 @@ export const metadata: Metadata = {
   title: "Together booths",
   description:
     "Open a private Duo or Squad room, share the link, and take a photo strip together from up to four cameras.",
+  alternates: { canonical: "/together" },
 };
 
 type TogetherPageProps = {
@@ -17,18 +18,16 @@ export default async function TogetherPage({ searchParams }: TogetherPageProps) 
   const initialMode = mode === "duo" ? "duo" : "squad";
 
   return (
-    <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:px-10">
-      <p className="eyebrow">Duo &amp; squad booths</p>
-      <h1 className="mt-3 text-[clamp(1.9rem,5vw,3.2rem)] leading-[1.05] font-medium uppercase tracking-[0.1em]">
-        Booth{" "}
-        <span className="accent-word text-[1.35em] tracking-normal normal-case">
-          together
-        </span>
+    <section className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
+      <p className="text-[0.54rem] font-semibold tracking-[0.22em] text-ink-soft uppercase">
+        Duo &amp; squad booths
+      </p>
+      <h1 className="mt-1 text-[1.6rem] leading-tight font-medium uppercase tracking-[0.08em] sm:text-[1.9rem]">
+        Start a room
       </h1>
-      <p className="mt-4 max-w-[58ch] font-display text-base leading-relaxed text-ink-soft italic sm:text-lg">
-        Create a private room, send one short link, and everyone joins from their
-        own camera. No accounts, no uploads — the strip is assembled from video
-        frames in each browser.
+      <p className="mt-1 max-w-[56ch] text-xs leading-relaxed text-ink-soft sm:text-sm">
+        Create a private room or join with a code. The camera stays on each
+        device; the studio only exchanges connection details.
       </p>
 
       <CreateRoom initialMode={initialMode} />

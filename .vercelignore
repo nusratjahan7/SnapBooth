@@ -1,0 +1,7 @@
+server
+e2e
+playwright-report
+test-results
+lighthouse-reports
+.github
+scripts/axe-audit.mjs

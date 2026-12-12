@@ -5,7 +5,6 @@ import { RotateCcw, Sparkles, SlidersHorizontal } from "lucide-react";
 import { FilteredImage } from "@/components/booths/filtered-image";
 import { FramePreview } from "@/components/booths/frame-preview";
 import { releaseShots } from "@/lib/camera/shots";
-import { disposeRenderer } from "@/lib/filters/renderer";
 import { useFilteredUrls } from "@/lib/filters/use-filtered-urls";
 import { DEFAULT_LOOK, FILTERS } from "@/lib/filters/types";
 import { STEP_IDS, useBoothStore } from "@/lib/strip/booth-store";
@@ -39,8 +38,16 @@ export function ReviewStep() {
     goTo(STEP_IDS.indexOf("capture"));
   };
 
-  // Release workers and cached blob URLs when review leaves the screen.
-  useEffect(() => disposeRenderer, []);
+  // Release workers and cached blob URLs when review leaves the screen. The
+  // renderer is loaded lazily, so only clean up if it was ever used.
+  useEffect(
+    () => () => {
+      void import("@/lib/filters/renderer")
+        .then((module) => module.disposeRenderer())
+        .catch(() => {});
+    },
+    [],
+  );
 
   const dirty =
     look.filter !== DEFAULT_LOOK.filter ||

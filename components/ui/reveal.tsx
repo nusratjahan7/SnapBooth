@@ -52,8 +52,8 @@ export function Reveal({ children, className, delay = 0 }: RevealProps) {
       style={delay ? ({ transitionDelay: `${delay}ms` } as CSSProperties) : undefined}
       className={cn(
         "transition-[opacity,translate] duration-700 ease-out motion-reduce:transition-none",
-        state === "hidden" && "translate-y-6 opacity-0",
-        state === "shown" && "translate-y-0 opacity-100",
+        state === "hidden" && "invisible translate-y-6 opacity-0",
+        state === "shown" && "visible translate-y-0 opacity-100",
         className,
       )}
     >

@@ -1,18 +1,23 @@
+import type { CapturedShot } from "../camera/types.ts";
 import { coverCropRect } from "../camera/crop.ts";
+import type { TogetherComposition } from "../together/protocol.ts";
 import { loadFrameImage, type DecodedFrame } from "./frame-image.ts";
+import { getFrame } from "./frames.ts";
 import {
   createCanvas2D,
+  renderStrip,
+  stripMetrics,
   type Canvas2D,
   type Context2D,
 } from "./render.ts";
-import type { TogetherLayoutId } from "./types.ts";
 
 /**
- * Compositor for the multi-camera layouts.
+ * Together compositor.
  *
- * Every shot cell holds the same set of participants in the same order, each
- * photo cover-cropped into its own sub-cell. Missing frames become a geometric
- * avatar placeholder (no text or fonts), which keeps the output deterministic.
+ * Each shot slot on the chosen solo frame is first filled with a composed cell:
+ * either every participant (split) or one participant per shot (rotate). The
+ * cell canvases then go through the same `renderStrip` the solo booth uses, so
+ * frames, slots, print sheet and exports behave identically.
  */
 
 export type TogetherParticipant = { id: string; name: string };
@@ -26,47 +31,14 @@ export type TogetherFrame = {
 };
 
 export type TogetherStripConfig = {
-  layoutId: TogetherLayoutId;
+  frameId: string;
+  composition: TogetherComposition;
+  shotsCount: number;
   participants: readonly TogetherParticipant[];
-  shots: number;
   frames: readonly TogetherFrame[];
 };
 
-type LayoutSize = {
-  width: number;
-  height: number;
-  shotColumns: number;
-  shotRows: number;
-};
-
-const LAYOUT_SIZE: Record<TogetherLayoutId, LayoutSize> = {
-  "duo-strip": { width: 1080, height: 1920, shotColumns: 1, shotRows: 4 },
-  "squad-grid": { width: 1080, height: 1350, shotColumns: 2, shotRows: 2 },
-};
-
-export type TogetherLayoutMetrics = {
-  width: number;
-  height: number;
-  scale: number;
-  shotColumns: number;
-  shotRows: number;
-  participantColumns: number;
-  participantRows: number;
-  cellWidth: number;
-  cellHeight: number;
-};
-
-export type TogetherRect = {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-};
-
-const OUTER = 40;
-const SHOT_GAP = 20;
-const PARTICIPANT_GAP = 8;
-const INNER = 8;
+export type Rect = { x: number; y: number; width: number; height: number };
 
 export function participantGrid(count: number): {
   columns: number;
@@ -75,59 +47,6 @@ export function participantGrid(count: number): {
   if (count <= 1) return { columns: 1, rows: 1 };
   if (count === 2) return { columns: 2, rows: 1 };
   return { columns: 2, rows: Math.ceil(count / 2) };
-}
-
-export function togetherMetrics(
-  layoutId: TogetherLayoutId,
-  participantCount: number,
-  shots: number,
-  scale = 1,
-): TogetherLayoutMetrics {
-  const size = LAYOUT_SIZE[layoutId];
-  if (!size) throw new Error("Unknown together layout.");
-
-  const safeScale = scale > 0 ? scale : 1;
-  const width = Math.round(size.width * safeScale);
-  const height = Math.round(size.height * safeScale);
-  const shotRows = Math.max(1, Math.ceil(shots / size.shotColumns));
-  const grid = participantGrid(participantCount);
-  const outer = OUTER * safeScale;
-  const gap = SHOT_GAP * safeScale;
-
-  return {
-    width,
-    height,
-    scale: safeScale,
-    shotColumns: size.shotColumns,
-    shotRows,
-    participantColumns: grid.columns,
-    participantRows: grid.rows,
-    cellWidth:
-      (width - outer * 2 - (size.shotColumns - 1) * gap) / size.shotColumns,
-    cellHeight:
-      (height - outer * 2 - (shotRows - 1) * gap) / shotRows,
-  };
-}
-
-export function shotCells(
-  metrics: TogetherLayoutMetrics,
-): TogetherRect[] {
-  const outer = OUTER * metrics.scale;
-  const gap = SHOT_GAP * metrics.scale;
-  const cells: TogetherRect[] = [];
-
-  for (let row = 0; row < metrics.shotRows; row += 1) {
-    for (let column = 0; column < metrics.shotColumns; column += 1) {
-      cells.push({
-        x: outer + column * (metrics.cellWidth + gap),
-        y: outer + row * (metrics.cellHeight + gap),
-        width: metrics.cellWidth,
-        height: metrics.cellHeight,
-      });
-    }
-  }
-
-  return cells;
 }
 
 export function bytesToDataUrl(
@@ -152,7 +71,7 @@ function hashHue(id: string): number {
 
 function drawAvatar(
   context: Context2D,
-  rect: TogetherRect,
+  rect: Rect,
   participantId: string,
 ): void {
   const hue = hashHue(participantId);
@@ -193,7 +112,7 @@ function drawAvatar(
 
 function drawParticipant(
   context: Context2D,
-  rect: TogetherRect,
+  rect: Rect,
   decoded: DecodedFrame | undefined,
   participantId: string,
 ): void {
@@ -220,90 +139,55 @@ function drawParticipant(
   );
 }
 
-function participantRects(
-  cell: TogetherRect,
-  columns: number,
-  rows: number,
-  scale: number,
-): TogetherRect[] {
-  const inner = INNER * scale;
-  const gap = PARTICIPANT_GAP * scale;
-  const width =
-    (cell.width - inner * 2 - (columns - 1) * gap) / columns;
-  const height = (cell.height - inner * 2 - (rows - 1) * gap) / rows;
-  const rects: TogetherRect[] = [];
-
-  for (let row = 0; row < rows; row += 1) {
-    for (let column = 0; column < columns; column += 1) {
-      rects.push({
-        x: cell.x + inner + column * (width + gap),
-        y: cell.y + inner + row * (height + gap),
-        width,
-        height,
-      });
-    }
-  }
-
-  return rects;
-}
-
 /**
- * Compose the combined strip. Used by every device with the same participant
- * order and the same JPEG bytes, so the output is identical at any scale.
+ * Build one shot cell from the participant frames (or avatars for missing
+ * faces). Exported so tests can assert the composition itself.
  */
-export async function renderTogetherStrip(
-  config: TogetherStripConfig,
-  scale = 1,
-): Promise<Canvas2D> {
-  const metrics = togetherMetrics(
-    config.layoutId,
-    config.participants.length,
-    config.shots,
-    scale,
-  );
-  const cells = shotCells(metrics);
-
-  const decodedFrames = new Map<string, DecodedFrame>();
-  await Promise.all(
-    config.frames.map(async (frame) => {
-      if (frame.shot < 0 || frame.shot >= config.shots) return;
-      try {
-        const decoded = await loadFrameImage(bytesToDataUrl(frame.bytes));
-        decodedFrames.set(`${frame.shot}:${frame.participantId}`, decoded);
-      } catch {
-        // Undecodable frame: the avatar placeholder takes its place.
-      }
-    }),
-  );
-
-  const canvas = createCanvas2D(metrics.width, metrics.height);
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("Could not get a 2D context for the strip.");
-
+export function composeCell(
+  context: Context2D,
+  width: number,
+  height: number,
+  shot: number,
+  participants: readonly TogetherParticipant[],
+  composition: TogetherComposition,
+  decodedFrames: ReadonlyMap<string, DecodedFrame>,
+): void {
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = "high";
-  context.fillStyle = "#ffffff";
-  context.fillRect(0, 0, metrics.width, metrics.height);
+  context.fillStyle = "#2a2724";
+  context.fillRect(0, 0, width, height);
 
-  const totalShots = Math.min(config.shots, cells.length);
-  for (let shot = 0; shot < totalShots; shot += 1) {
-    const cell = cells[shot];
-    if (!cell) continue;
+  if (participants.length === 0) return;
 
-    context.fillStyle = "#2a2724";
-    context.fillRect(cell.x, cell.y, cell.width, cell.height);
-
-    const rects = participantRects(
-      cell,
-      metrics.participantColumns,
-      metrics.participantRows,
-      metrics.scale,
+  if (composition === "rotate") {
+    const participant = participants[shot % participants.length]!;
+    drawParticipant(
+      context,
+      { x: 0, y: 0, width, height },
+      decodedFrames.get(`${shot}:${participant.id}`),
+      participant.id,
     );
+    return;
+  }
 
-    for (let index = 0; index < rects.length; index += 1) {
-      const rect = rects[index];
-      const participant = config.participants[index];
-      if (!rect) continue;
+  const grid = participantGrid(participants.length);
+  const gap = Math.max(2, Math.round(Math.min(width, height) * 0.012));
+  const inner = gap;
+  const cellWidth =
+    (width - inner * 2 - (grid.columns - 1) * gap) / grid.columns;
+  const cellHeight =
+    (height - inner * 2 - (grid.rows - 1) * gap) / grid.rows;
+
+  for (let row = 0; row < grid.rows; row += 1) {
+    for (let column = 0; column < grid.columns; column += 1) {
+      const index = row * grid.columns + column;
+      const rect: Rect = {
+        x: inner + column * (cellWidth + gap),
+        y: inner + row * (cellHeight + gap),
+        width: cellWidth,
+        height: cellHeight,
+      };
+      const participant = participants[index];
 
       if (!participant) {
         context.fillStyle = "#1f1d1a";
@@ -319,6 +203,74 @@ export async function renderTogetherStrip(
       );
     }
   }
+}
 
-  return canvas;
+/** Build the per-shot cell canvases at the frame slot's resolution. */
+export async function buildTogetherCells(
+  config: TogetherStripConfig,
+  scale = 1,
+): Promise<CapturedShot[]> {
+  const frame = getFrame(config.frameId);
+  if (!frame) throw new Error("The selected frame is no longer available.");
+
+  const safeScale = scale > 0 ? scale : 1;
+  const metrics = stripMetrics(frame, safeScale);
+  const shots = Math.max(
+    1,
+    Math.min(config.shotsCount, metrics.slots.length),
+  );
+
+  const decodedFrames = new Map<string, DecodedFrame>();
+  await Promise.all(
+    config.frames.map(async (entry) => {
+      if (entry.shot < 0 || entry.shot >= shots) return;
+      try {
+        decodedFrames.set(
+          `${entry.shot}:${entry.participantId}`,
+          await loadFrameImage(bytesToDataUrl(entry.bytes)),
+        );
+      } catch {
+        // Undecodable frame: the avatar placeholder takes its place.
+      }
+    }),
+  );
+
+  const cells: CapturedShot[] = [];
+  for (let shot = 0; shot < shots; shot += 1) {
+    const slot = metrics.slots[shot];
+    if (!slot) break;
+    const width = Math.max(1, Math.round(slot.width));
+    const height = Math.max(1, Math.round(slot.height));
+    const canvas = createCanvas2D(width, height);
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Could not get a 2D context for the cell.");
+    composeCell(
+      context,
+      width,
+      height,
+      shot,
+      config.participants,
+      config.composition,
+      decodedFrames,
+    );
+    cells.push({
+      canvas: canvas as unknown as HTMLCanvasElement,
+      url: "",
+    });
+  }
+
+  return cells;
+}
+
+/**
+ * Compose the full strip: build each cell, then hand the cells to the solo
+ * renderer with the chosen frame. Every device has the same JPEG bytes and the
+ * same settings, so the output is identical at any scale.
+ */
+export async function renderTogetherStrip(
+  config: TogetherStripConfig,
+  scale = 1,
+): Promise<Canvas2D> {
+  const cells = await buildTogetherCells(config, scale);
+  return renderStrip({ frameId: config.frameId }, cells, scale);
 }

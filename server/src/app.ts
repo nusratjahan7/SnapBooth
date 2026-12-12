@@ -8,7 +8,10 @@ import {
   type CaptureStartAck,
   type CaptureStartedEvent,
   type CreateAck,
+  type FrameSuggestion,
   type JoinAck,
+  type RoomSettings,
+  type SettingsUpdateAck,
   type TimeSyncAck,
 } from "../../lib/together/protocol.ts";
 import { newRoomCode } from "./codes.ts";
@@ -35,8 +38,18 @@ type SocketData = { roomCode?: string; clientId?: string };
 const HEALTH_PATH = "/health";
 const ICE_PATH = "/ice";
 const SWEEP_INTERVAL_MS = 60 * 1000;
-/** How long a capture stays "active" for people joining mid-round. */
-const CAPTURE_ACTIVE_GRACE_MS = 20 * 1000;
+/** How long a capture stays locked/active after its planned end. */
+const CAPTURE_ACTIVE_GRACE_MS = 5 * 1000;
+
+const SETTINGS_KEYS = new Set([
+  "layoutId",
+  "frameId",
+  "shotsCount",
+  "countdownSec",
+  "composition",
+]);
+
+const SOLO_LAYOUTS = new Set(["classic", "grid", "big-grid"]);
 
 function sendJson(
   response: ServerResponse,
@@ -80,6 +93,89 @@ function readInteger(
 ): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
   return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+type SettingsPatchResult =
+  | { ok: true; settings: RoomSettings }
+  | { ok: false; reason: string };
+
+function readSettingsPatch(
+  payload: unknown,
+  current: RoomSettings,
+  capacity: number,
+): SettingsPatchResult {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return { ok: false, reason: "invalid" };
+  }
+
+  const record = payload as Record<string, unknown>;
+  const keys = Object.keys(record);
+  if (keys.length === 0) return { ok: false, reason: "empty" };
+  if (keys.some((key) => !SETTINGS_KEYS.has(key))) {
+    return { ok: false, reason: "invalid" };
+  }
+
+  const next: RoomSettings = { ...current };
+
+  if ("layoutId" in record) {
+    if (
+      typeof record.layoutId !== "string" ||
+      !SOLO_LAYOUTS.has(record.layoutId)
+    ) {
+      return { ok: false, reason: "invalid" };
+    }
+    next.layoutId = record.layoutId as RoomSettings["layoutId"];
+  }
+
+  if ("frameId" in record) {
+    if (
+      typeof record.frameId !== "string" ||
+      record.frameId.length < 1 ||
+      record.frameId.length > 64
+    ) {
+      return { ok: false, reason: "invalid" };
+    }
+    next.frameId = record.frameId;
+  }
+
+  if ("shotsCount" in record) {
+    if (
+      typeof record.shotsCount !== "number" ||
+      !Number.isInteger(record.shotsCount) ||
+      record.shotsCount < 1 ||
+      record.shotsCount > 8
+    ) {
+      return { ok: false, reason: "invalid" };
+    }
+    next.shotsCount = record.shotsCount;
+  }
+
+  if ("countdownSec" in record) {
+    if (
+      typeof record.countdownSec !== "number" ||
+      !Number.isInteger(record.countdownSec) ||
+      record.countdownSec < 1 ||
+      record.countdownSec > 10
+    ) {
+      return { ok: false, reason: "invalid" };
+    }
+    next.countdownSec = record.countdownSec;
+  }
+
+  if ("composition" in record) {
+    if (
+      record.composition !== "split" &&
+      record.composition !== "rotate"
+    ) {
+      return { ok: false, reason: "invalid" };
+    }
+    if (record.composition === "rotate" && capacity < 4) {
+      return { ok: false, reason: "duo-rotate" };
+    }
+    next.composition = record.composition;
+  }
+
+  return { ok: true, settings: next };
 }
 
 function readJoin(
@@ -281,6 +377,57 @@ export function createSignalingServer(
     });
 
     /**
+     * Host-only strip selection. The payload is whitelisted so the service can
+     * only ever store layout/frame/timing choices — never frame or photo data.
+     */
+    socket.on("settings:update", (payload: unknown, ack: unknown) => {
+      if (typeof ack !== "function") return;
+      const respond = ack as (result: SettingsUpdateAck) => void;
+      const code = socketData(socket).roomCode;
+      const room = code ? rooms.get(code) : undefined;
+      if (!code || !room) {
+        respond({ ok: false, reason: "not-in-room" });
+        return;
+      }
+      if (room.hostId !== socket.id) {
+        respond({ ok: false, reason: "not-host" });
+        return;
+      }
+      if (room.capture && room.capture.until > Date.now()) {
+        respond({ ok: false, reason: "locked" });
+        return;
+      }
+
+      const result = readSettingsPatch(payload, room.settings, room.capacity);
+      if (!result.ok) {
+        respond({ ok: false, reason: result.reason });
+        return;
+      }
+
+      room.settings = result.settings;
+      rooms.touch(code);
+      const snapshot = rooms.snapshot(room);
+      io.to(code).emit("room:state", snapshot);
+      respond({ ok: true, settings: snapshot.settings });
+    });
+
+    socket.on("settings:suggest", (payload: unknown) => {
+      const code = socketData(socket).roomCode;
+      const room = code ? rooms.get(code) : undefined;
+      if (!code || !room) return;
+      if (!payload || typeof payload !== "object") return;
+      const frameId = (payload as { frameId?: unknown }).frameId;
+      if (typeof frameId !== "string" || frameId.length < 1 || frameId.length > 64) {
+        return;
+      }
+      const suggestion: FrameSuggestion = {
+        participantId: socket.id,
+        frameId,
+      };
+      io.to(code).emit("settings:suggestion", suggestion);
+    });
+
+    /**
      * The host broadcasts one server-synced T0. No frames are involved: this
      * only tells every browser when to capture on its local clock.
      */
@@ -304,20 +451,20 @@ export function createSignalingServer(
           ? (payload as Record<string, unknown>)
           : {};
       const shots = readInteger(record.shots, 1, 8, 4);
-      const leadMs = readInteger(record.leadMs, 500, 10_000, 2_000);
-      const intervalMs = readInteger(record.intervalMs, 800, 15_000, 2_500);
+      const leadMs = readInteger(record.leadMs, 500, 15_000, 2_000);
+      const intervalMs = readInteger(record.intervalMs, 800, 20_000, 2_500);
       const startAt = Date.now() + leadMs;
       const event: CaptureStartedEvent = {
         startAt,
         shots,
         intervalMs,
         participants: rooms.snapshot(room).participants,
+        settings: { ...room.settings },
       };
 
       room.capture = {
         event,
-        until:
-          startAt + shots * intervalMs + CAPTURE_ACTIVE_GRACE_MS,
+        until: startAt + shots * intervalMs + CAPTURE_ACTIVE_GRACE_MS,
       };
       rooms.touch(code);
       io.to(code).emit("capture:started", event);

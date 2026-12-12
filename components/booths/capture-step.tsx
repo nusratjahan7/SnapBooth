@@ -17,6 +17,7 @@ import { captureFrame } from "@/lib/camera/crop";
 import { releaseShot, releaseShots } from "@/lib/camera/shots";
 import { primeShutter, playShutter } from "@/lib/camera/shutter";
 import { useCamera } from "@/lib/camera/use-camera";
+import { track } from "@/lib/analytics";
 import { useBoothStore } from "@/lib/strip/booth-store";
 import { getFrame } from "@/lib/strip/frames";
 import type { CapturedShot, TimerSeconds } from "@/lib/camera/types";
@@ -182,6 +183,13 @@ export function CaptureStep() {
     const stopAt = retake !== null ? startAt + 1 : total;
     if (startAt >= stopAt) return;
 
+    if (snapshot.shots.length === 0 && retake === null) {
+      track("booth_started", {
+        layout: frame?.layout ?? "unknown",
+        shots: total,
+      });
+    }
+
     primeShutter();
 
     const runId = runIdRef.current + 1;
@@ -218,6 +226,11 @@ export function CaptureStep() {
         const replaced =
           retake !== null ? useBoothStore.getState().shots[retake] : undefined;
         addShot(next);
+        track("shot_taken", {
+          shot: shot + 1,
+          total,
+          layout: frame?.layout ?? "unknown",
+        });
         if (replaced) releaseShot(replaced);
 
         if (shot < stopAt - 1) {

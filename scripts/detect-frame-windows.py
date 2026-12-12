@@ -15,6 +15,7 @@ Output: lib/strip/frame-windows.json
 
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 
@@ -23,6 +24,11 @@ from PIL import Image
 SRC = "public/frames"
 OUT = "lib/strip/frame-windows.json"
 RENDER_W = 700
+PLAYWRIGHT = os.environ.get(
+    "PLAYWRIGHT_MODULE",
+    os.path.join(os.getcwd(), "node_modules", "playwright", "index.js"),
+)
+CHROME = os.environ.get("CHROME_PATH") or shutil.which("google-chrome") or shutil.which("chromium") or "/usr/bin/google-chrome"
 
 MIN_BAND_FRAC = 0.03      # ignore hairline noise bands
 MIN_WIN_AREA_FRAC = 0.004
@@ -34,7 +40,7 @@ const fs = require('fs'); const path = require('path');
 const [,, MODULE, SRC_DIR, MANIFEST, OUT_DIR, WIDTH] = process.argv;
 const files = JSON.parse(fs.readFileSync(MANIFEST, 'utf8'));
 (async () => {
-  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   for (const rel of files) {
     const svg = fs.readFileSync(path.join(SRC_DIR, rel), 'utf8');
     const p = await b.newPage({ viewport: { width: Number(WIDTH), height: 1200 }, deviceScaleFactor: 1 });
@@ -129,9 +135,10 @@ def main():
     json.dump(names, open(mf, "w"))
     open(js, "w").write(RENDER_JS)
     subprocess.run(
-        ["node", js, "/home/nusrat/.npm/_npx/e41f203b7505f1fb/node_modules/playwright/index.js",
-         os.path.abspath(SRC), mf, shots, str(RENDER_W)],
-        check=True, timeout=2400,
+        ["node", js, PLAYWRIGHT, os.path.abspath(SRC), mf, shots, str(RENDER_W)],
+        check=True,
+        timeout=2400,
+        env={**os.environ, "CHROME_PATH": CHROME},
     )
 
     manifest = {}

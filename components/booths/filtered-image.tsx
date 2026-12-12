@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getRenderer } from "@/lib/filters/renderer";
 import { useDebouncedLook } from "@/lib/filters/use-debounced-look";
 import type { Look } from "@/lib/filters/types";
 import { cn } from "@/lib/utils";
@@ -37,16 +36,19 @@ export function FilteredImage({
 
   useEffect(() => {
     let cancelled = false;
-    const renderer = getRenderer();
 
-    renderer
-      .render(source, settledLook)
-      .then((next) => {
+    void (async () => {
+      try {
+        // The worker pool is only needed once a grade is requested; keep it in
+        // its own chunk until the review step asks for it.
+        const { getRenderer } = await import("@/lib/filters/renderer");
+        if (cancelled) return;
+        const next = await getRenderer().render(source, settledLook);
         if (!cancelled) setUrl(next);
-      })
-      .catch(() => {
+      } catch {
         // Keep whatever we were already showing (e.g. the raw capture).
-      });
+      }
+    })();
 
     return () => {
       cancelled = true;

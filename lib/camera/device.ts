@@ -53,14 +53,27 @@ export async function listCameras(): Promise<CameraDevice[]> {
   return cameras.sort((a, b) => rank(a.label) - rank(b.label));
 }
 
+/** Streams this page opened and hasn't stopped yet. */
+const liveStreams = new Set<MediaStream>();
+
 /** Open the camera, optionally pinned to a specific device. */
 export async function openCamera(
   deviceId?: string | null,
 ): Promise<MediaStream> {
-  return navigator.mediaDevices.getUserMedia(videoConstraints(deviceId));
+  const stream = await navigator.mediaDevices.getUserMedia(
+    videoConstraints(deviceId),
+  );
+  liveStreams.add(stream);
+  return stream;
 }
 
 export function stopStream(stream: MediaStream | null | undefined) {
   if (!stream) return;
+  liveStreams.delete(stream);
   for (const track of stream.getTracks()) track.stop();
+}
+
+/** Release every stream, e.g. when starting a completely new booth. */
+export function stopAllCameras() {
+  for (const stream of [...liveStreams]) stopStream(stream);
 }

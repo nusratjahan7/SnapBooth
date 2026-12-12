@@ -34,7 +34,7 @@ export type CameraDevice = {
 export type TimerSeconds = 3 | 5 | 10;
 
 export type CapturedShot = {
-  /** 4:3 cover-cropped frame, stored un-mirrored. */
+  /** 4:3 cover-cropped frame, exactly as the camera delivers it. */
   canvas: HTMLCanvasElement;
   /** JPEG data URL of the same frame, for thumbnails and later compositing. */
   url: string;

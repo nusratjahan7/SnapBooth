@@ -71,6 +71,12 @@ def main():
                     }
                     for w in windows
                 ],
+                "overlay": {
+                    "src": f"/frames-opt/{rel}",
+                    "width": vb["w"],
+                    "height": vb["h"],
+                    "mode": "under",
+                },
             }
         )
 
@@ -98,6 +104,10 @@ def main():
         lines.append(f"    aspect: {e['aspect']},")
         lines.append(f"    shots: {e['shots']},")
         lines.append(f"    windows: [{wins}],")
+        lines.append(
+            '    overlay: { src: "%s", width: %s, height: %s, mode: "under" },'
+            % (e["overlay"]["src"], e["overlay"]["width"], e["overlay"]["height"])
+        )
         lines.append("  },")
 
     lines += [

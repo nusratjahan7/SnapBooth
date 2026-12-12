@@ -3,6 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listCameras, openCamera, stopStream } from "@/lib/camera/device";
 import { describeCameraError } from "@/lib/camera/errors";
+import {
+  NO_ORIENTATION,
+  resolveCameraOrientation,
+  type CameraOrientation,
+} from "@/lib/camera/orientation";
 import type { CameraDevice, CameraError } from "@/lib/camera/types";
 
 export type CameraStatus = "idle" | "requesting" | "ready" | "error";
@@ -12,6 +17,8 @@ type UseCamera = {
   error: CameraError | null;
   devices: CameraDevice[];
   deviceId: string | null;
+  /** Shared preview/capture orientation decision for the active stream. */
+  orientation: CameraOrientation;
   videoRef: React.RefObject<HTMLVideoElement | null>;
   /** Request the stream (or re-request after an error). */
   start: (deviceId?: string | null) => Promise<void>;
@@ -36,8 +43,10 @@ export function useCamera(): UseCamera {
   const [error, setError] = useState<CameraError | null>(null);
   const [devices, setDevices] = useState<CameraDevice[]>([]);
   const [deviceId, setDeviceId] = useState<string | null>(null);
-  // Mirrors `deviceId` so `start` can default to the current camera without
-  // being recreated (and re-requesting on every render) when it changes.
+  const [orientation, setOrientation] =
+    useState<CameraOrientation>(NO_ORIENTATION);
+  // Tracks `deviceId` in a ref so `start` can default to the current camera
+  // without being recreated (and re-requesting on every render) when it changes.
   const deviceIdRef = useRef<string | null>(null);
   // Only the most recent start() may own the camera. Without this, React
   // Strict Mode's double-invoked mount effect opens two streams and the older
@@ -78,11 +87,27 @@ export function useCamera(): UseCamera {
         stopStream(streamRef.current);
         streamRef.current = stream;
 
-        const settings = stream.getVideoTracks()[0]?.getSettings();
-        const active = settings?.deviceId ?? target ?? null;
+        const track = stream.getVideoTracks()[0];
+        const settings = track?.getSettings() ?? {};
+        const active = settings.deviceId ?? target ?? null;
+        const nextOrientation = resolveCameraOrientation(
+          settings,
+          track?.label ?? "",
+        );
         deviceIdRef.current = active;
         setDeviceId(active);
+        setOrientation(nextOrientation);
         setStatus("ready");
+
+        if (process.env.NODE_ENV !== "production") {
+          console.info("[snapbooth] camera orientation", {
+            facingMode: nextOrientation.facingMode,
+            deviceId: nextOrientation.deviceId ?? active,
+            flip: nextOrientation.flip,
+            userAgent:
+              typeof navigator !== "undefined" ? navigator.userAgent : "",
+          });
+        }
 
         // Labels are populated once permission is granted, so list now.
         try {
@@ -146,5 +171,14 @@ export function useCamera(): UseCamera {
     return () => media.removeEventListener("devicechange", onChange);
   }, []);
 
-  return { status, error, devices, deviceId, videoRef, start, selectDevice };
+  return {
+    status,
+    error,
+    devices,
+    deviceId,
+    orientation,
+    videoRef,
+    start,
+    selectDevice,
+  };
 }

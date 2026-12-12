@@ -39,8 +39,8 @@ export function SiteHeader() {
                   <span
                     aria-hidden="true"
                     className={cn(
-                      "absolute inset-x-0 bottom-1.5 h-px origin-left scale-x-0 bg-ink transition-transform duration-300",
-                      pathname === link.href && "scale-x-100",
+                      "absolute inset-x-0 bottom-1.5 h-px bg-ink transition-[width] duration-300",
+                      pathname === link.href ? "w-full" : "w-0",
                     )}
                   />
                 </Link>

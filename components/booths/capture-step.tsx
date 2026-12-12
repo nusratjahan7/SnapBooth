@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Camera,
+  Pause,
+  Play,
   RotateCcw,
   Timer,
   Volume2,
@@ -12,16 +14,19 @@ import { Button } from "@/components/ui/button";
 import { CameraRecovery } from "@/components/booths/camera-recovery";
 import { CameraStage, useResumeVideo } from "@/components/booths/camera-stage";
 import { captureFrame } from "@/lib/camera/crop";
+import { releaseShot, releaseShots } from "@/lib/camera/shots";
 import { primeShutter, playShutter } from "@/lib/camera/shutter";
 import { useCamera } from "@/lib/camera/use-camera";
 import { useBoothStore } from "@/lib/strip/booth-store";
 import { getFrame } from "@/lib/strip/frames";
-import type { TimerSeconds } from "@/lib/camera/types";
+import type { CapturedShot, TimerSeconds } from "@/lib/camera/types";
 import { cn } from "@/lib/utils";
 
 const TIMER_OPTIONS: TimerSeconds[] = [3, 5, 10];
 /** Breathing room between shots, so people can reset their pose. */
 const PAUSE_BETWEEN_MS = 1000;
+/** How often a running countdown checks whether it has been paused. */
+const PAUSE_POLL_MS = 50;
 
 type Phase = "idle" | "counting" | "between" | "done";
 
@@ -34,21 +39,32 @@ export function CaptureStep() {
   const toggleSound = useBoothStore((s) => s.toggleSound);
   const addShot = useBoothStore((s) => s.addShot);
   const clearShots = useBoothStore((s) => s.clearShots);
+  const retakeIndex = useBoothStore((s) => s.retakeIndex);
+  const cancelRetake = useBoothStore((s) => s.cancelRetake);
 
   const frame = getFrame(frameId);
   const total = frame?.shots ?? 4;
+  const retaking = retakeIndex !== null;
 
-  const { status, error, devices, deviceId, videoRef, start, selectDevice } =
+  const { status, error, devices, deviceId, orientation, videoRef, start, selectDevice } =
     useCamera();
   useResumeVideo(videoRef, status === "ready");
 
   const [phase, setPhase] = useState<Phase>("idle");
   const [countdown, setCountdown] = useState<number | null>(null);
   const [flaring, setFlaring] = useState(false);
+  const [paused, setPaused] = useState(false);
 
   // Bumped on cancel/unmount so in-flight async loops stop cleanly.
   const runIdRef = useRef(0);
-  const timersRef = useRef<number[]>([]);
+  // Synchronous guard: `phase` only updates on the next render, so a second
+  // click in the same tick could otherwise start a duplicate sequence.
+  const runningRef = useRef(false);
+  // Read from inside countdown ticks; React state would lag behind the click.
+  const pausedRef = useRef(false);
+  const timersRef = useRef<Set<number>>(new Set());
+  // Lets cancel/unmount settle any countdown promise that is still waiting.
+  const waitersRef = useRef<Set<(alive: boolean) => void>>(new Set());
 
   // Ask for the camera once the step is on screen.
   useEffect(() => {
@@ -57,96 +73,208 @@ export function CaptureStep() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const clearTimers = () => {
-    for (const id of timersRef.current) window.clearTimeout(id);
-    timersRef.current = [];
+  const schedule = (fn: () => void, delay: number) => {
+    const id = window.setTimeout(() => {
+      timersRef.current.delete(id);
+      fn();
+    }, delay);
+    timersRef.current.add(id);
   };
 
-  // Never leave a countdown running when the check unmounts.
+  const clearTimers = () => {
+    for (const id of timersRef.current) window.clearTimeout(id);
+    timersRef.current.clear();
+  };
+
+  const abortWaits = () => {
+    const resolvers = [...waitersRef.current];
+    waitersRef.current.clear();
+    for (const resolve of resolvers) resolve(false);
+  };
+
+  // Never leave a countdown running when the step unmounts.
   useEffect(() => {
+    const timers = timersRef.current;
+    const waiters = waitersRef.current;
     return () => {
       runIdRef.current += 1;
-      clearTimers();
+      runningRef.current = false;
+      pausedRef.current = false;
+      for (const id of timers) window.clearTimeout(id);
+      timers.clear();
+      for (const resolve of waiters) resolve(false);
+      waiters.clear();
     };
   }, []);
 
+  /**
+   * Wait for `ms` of *unpaused* time.
+   *
+   * Ticks rather than sleeping in one go, so pausing freezes the countdown at
+   * the number on screen instead of letting it run on underneath.
+   */
   const wait = (ms: number, runId: number) =>
     new Promise<boolean>((resolve) => {
-      const id = window.setTimeout(
-        () => resolve(runIdRef.current === runId),
-        ms,
-      );
-      timersRef.current.push(id);
+      let remaining = ms;
+      let last = performance.now();
+      let settled = false;
+
+      const finish = (alive: boolean) => {
+        if (settled) return;
+        settled = true;
+        waitersRef.current.delete(finish);
+        resolve(alive);
+      };
+
+      waitersRef.current.add(finish);
+
+      const tick = () => {
+        if (settled) return;
+        if (runIdRef.current !== runId) {
+          finish(false);
+          return;
+        }
+
+        const now = performance.now();
+        if (pausedRef.current) {
+          // Time spent paused doesn't count against the countdown.
+          last = now;
+        } else {
+          remaining -= now - last;
+          last = now;
+        }
+
+        if (!pausedRef.current && remaining <= 0) {
+          finish(true);
+          return;
+        }
+
+        schedule(tick, PAUSE_POLL_MS);
+      };
+
+      schedule(tick, Math.min(ms, PAUSE_POLL_MS));
     });
 
   const flash = () => {
     setFlaring(true);
-    const id = window.setTimeout(() => setFlaring(false), 420);
-    timersRef.current.push(id);
+    schedule(() => setFlaring(false), 420);
   };
 
   /**
    * Take every remaining shot in one countdown sequence.
    *
    * Resuming picks up where the last sequence stopped, so a refresh of the page
-   * (or a later revisit) only asks for the shots that are still missing.
+   * (or a later revisit) only asks for the shots that are still missing. In
+   * retake mode it shoots exactly one frame into the slot being replaced, then
+   * returns to review.
    */
   const runSequence = async () => {
+    if (runningRef.current) return;
     const video = videoRef.current;
     if (!video) return;
 
-    primeShutter();
+    // Read the freshest values: a sequence can be resumed many renders after
+    // the button that started it was rendered.
+    const snapshot = useBoothStore.getState();
+    const retake = snapshot.retakeIndex;
+    const startAt =
+      retake !== null ? retake : Math.min(snapshot.shots.length, total);
+    const stopAt = retake !== null ? startAt + 1 : total;
+    if (startAt >= stopAt) return;
 
-    const startAt = Math.min(shots.length, total);
+    primeShutter();
 
     const runId = runIdRef.current + 1;
     runIdRef.current = runId;
+    runningRef.current = true;
+    pausedRef.current = false;
+    setPaused(false);
     setPhase("counting");
 
-    for (let shot = startAt; shot < total; shot += 1) {
-      for (let n = timerSeconds; n >= 1; n -= 1) {
+    try {
+      for (let shot = startAt; shot < stopAt; shot += 1) {
+        for (let n = timerSeconds; n >= 1; n -= 1) {
+          if (runIdRef.current !== runId) return;
+          setCountdown(n);
+          const alive = await wait(1000, runId);
+          if (!alive) return;
+        }
+
         if (runIdRef.current !== runId) return;
-        setCountdown(n);
-        const alive = await wait(1000, runId);
-        if (!alive) return;
+        setCountdown(null);
+        flash();
+        if (useBoothStore.getState().soundEnabled) playShutter();
+
+        let next: CapturedShot;
+        try {
+          next = captureFrame(video, orientation);
+        } catch {
+          setPhase("idle");
+          return;
+        }
+
+        // Grab the slot being replaced before the store swaps it out, so its
+        // full-resolution bitmap can be freed right away.
+        const replaced =
+          retake !== null ? useBoothStore.getState().shots[retake] : undefined;
+        addShot(next);
+        if (replaced) releaseShot(replaced);
+
+        if (shot < stopAt - 1) {
+          setPhase("between");
+          const alive = await wait(PAUSE_BETWEEN_MS, runId);
+          if (!alive) return;
+          setPhase("counting");
+        }
       }
 
-      setCountdown(null);
-      flash();
-      if (soundEnabled) playShutter();
-
-      try {
-        addShot(captureFrame(video));
-      } catch {
-        setPhase("idle");
-        return;
-      }
-
-      if (shot < total - 1) {
-        setPhase("between");
-        const alive = await wait(PAUSE_BETWEEN_MS, runId);
-        if (!alive) return;
-        setPhase("counting");
+      setPhase("done");
+    } finally {
+      if (runIdRef.current === runId) {
+        runningRef.current = false;
+        pausedRef.current = false;
+        setPaused(false);
+        setCountdown(null);
       }
     }
+  };
 
-    setPhase("done");
+  const togglePause = () => {
+    const next = !pausedRef.current;
+    pausedRef.current = next;
+    setPaused(next);
   };
 
   const cancel = () => {
     runIdRef.current += 1;
+    runningRef.current = false;
+    pausedRef.current = false;
+    setPaused(false);
     clearTimers();
+    abortWaits();
     setCountdown(null);
     setFlaring(false);
     setPhase("idle");
   };
 
+  // Free every canvas before dropping the strip, otherwise retaking over and
+  // over accumulates full-resolution bitmaps for the life of the page.
+  const retakeAll = () => {
+    releaseShots(useBoothStore.getState().shots);
+    clearShots();
+  };
+
   const busy = phase === "counting" || phase === "between";
   const complete = shots.length >= total;
-  const caption =
-    busy || complete
-      ? `Shot ${Math.min(shots.length + (busy ? 1 : 0), total)} of ${total}`
-      : undefined;
+  const caption = paused
+    ? "Paused"
+    : retaking
+      ? busy
+        ? `Retaking shot ${(retakeIndex ?? 0) + 1}`
+        : `Retake shot ${(retakeIndex ?? 0) + 1} of ${total}`
+      : busy || complete
+        ? `Shot ${Math.min(shots.length + (busy ? 1 : 0), total)} of ${total}`
+        : undefined;
 
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,300px)] lg:items-start lg:gap-10">
@@ -157,6 +285,7 @@ export function CaptureStep() {
           <>
             <CameraStage
               videoRef={videoRef}
+              orientation={orientation}
               countdown={countdown}
               flaring={flaring}
               caption={caption}
@@ -180,9 +309,10 @@ export function CaptureStep() {
                     key={device.id || index}
                     type="button"
                     onClick={() => void selectDevice(device.id)}
+                    disabled={busy}
                     aria-pressed={device.id === deviceId}
                     className={cn(
-                      "border px-3 py-1.5 text-[0.56rem] font-semibold tracking-[0.18em] uppercase transition-colors",
+                      "border px-3 py-1.5 text-[0.56rem] font-semibold tracking-[0.18em] uppercase transition-colors disabled:opacity-40",
                       device.id === deviceId
                         ? "border-ink bg-ink text-paper"
                         : "border-line-strong text-ink-soft hover:border-ink hover:text-ink",
@@ -196,19 +326,23 @@ export function CaptureStep() {
 
             <div className="mt-6 flex items-center gap-2" aria-label="Shot progress">
               {Array.from({ length: total }, (_, index) => {
-                const filled = index < shots.length;
-                const active = busy && index === shots.length;
+                const target = retaking && index === retakeIndex;
+                const filled = index < shots.length && !target;
+                const active =
+                  target || (busy && !retaking && index === shots.length);
                 return (
                   <span
                     key={index}
                     aria-hidden="true"
                     className={cn(
                       "size-2.5 rounded-full border transition-colors",
-                      filled
-                        ? "border-ink bg-ink"
-                        : active
-                          ? "border-brand bg-brand"
-                          : "border-line-strong bg-transparent",
+                      target
+                        ? "border-brand bg-brand"
+                        : filled
+                          ? "border-ink bg-ink"
+                          : active
+                            ? "border-brand bg-brand"
+                            : "border-line-strong bg-transparent",
                     )}
                   />
                 );
@@ -270,43 +404,90 @@ export function CaptureStep() {
               )}
             </button>
 
-            {busy ? (
-              <Button
-                type="button"
-                variant="secondary"
-                size="md"
-                onClick={cancel}
-                className="w-full"
-              >
-                Cancel
-              </Button>
-            ) : complete ? (
-              <Button
-                type="button"
-                variant="secondary"
-                size="md"
-                onClick={clearShots}
-                className="w-full"
-              >
-                <RotateCcw aria-hidden="true" />
-                Retake
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                size="md"
-                onClick={() => void runSequence()}
-                disabled={status !== "ready"}
-                className="w-full"
-              >
-                <Camera aria-hidden="true" />
-                {shots.length > 0 ? "Resume shooting" : "Start shooting"}
-              </Button>
-            )}
+            <div className="space-y-2">
+              {complete && !retaking ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  onClick={retakeAll}
+                  disabled={busy}
+                  className="w-full"
+                >
+                  <RotateCcw aria-hidden="true" />
+                  Retake all
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  size="md"
+                  onClick={() => void runSequence()}
+                  disabled={status !== "ready" || busy}
+                  className="w-full"
+                >
+                  <Camera aria-hidden="true" />
+                  {busy
+                    ? "Shooting…"
+                    : retaking
+                      ? "Shoot this shot"
+                      : shots.length > 0
+                        ? "Resume shooting"
+                        : "Start shooting"}
+                </Button>
+              )}
+
+              {busy ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    onClick={togglePause}
+                    aria-pressed={paused}
+                    className="w-full"
+                  >
+                    {paused ? (
+                      <Play aria-hidden="true" />
+                    ) : (
+                      <Pause aria-hidden="true" />
+                    )}
+                    {paused ? "Resume" : "Pause"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="md"
+                    onClick={cancel}
+                    className="w-full"
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              ) : retaking ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="md"
+                  onClick={cancelRetake}
+                  className="w-full"
+                >
+                  Back to review
+                </Button>
+              ) : null}
+            </div>
+
+            <p
+              role="status"
+              aria-live="polite"
+              className="sr-only"
+            >
+              {paused ? "Paused" : busy ? caption : ""}
+            </p>
 
             <p className="text-xs leading-relaxed text-ink-soft">
-              {total} shots, {timerSeconds}s apart. The strip is assembled and
-              kept on this device.
+              {retaking
+                ? "One shot, then straight back to review."
+                : `${total} shots, ${timerSeconds}s apart. The strip is assembled and kept on this device.`}
             </p>
           </div>
         </div>

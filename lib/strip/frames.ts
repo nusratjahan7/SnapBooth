@@ -14,6 +14,7 @@ export const FRAMES: readonly StripFrame[] = [
     aspect: 0.5625,
     shots: 6,
     windows: [{ x: 5.9, y: 9.3, w: 39.5, h: 27.8 }, { x: 55.3, y: 9.3, w: 39.4, h: 27.8 }, { x: 5.9, y: 38.2, w: 39.5, h: 24.0 }, { x: 55.3, y: 38.2, w: 39.4, h: 24.0 }, { x: 5.9, y: 63.4, w: 39.5, h: 27.7 }, { x: 55.3, y: 63.4, w: 39.5, h: 27.7 }],
+    overlay: { src: "/frames-opt/BigGrid/big1.svg", width: 1080, height: 1920, mode: "under" },
   },
   {
     id: "big-grid-big2",
@@ -23,6 +24,7 @@ export const FRAMES: readonly StripFrame[] = [
     aspect: 0.5625,
     shots: 6,
     windows: [{ x: 0.0, y: 0.0, w: 41.9, h: 36.4 }, { x: 51.5, y: 0.0, w: 48.5, h: 36.4 }, { x: 0.0, y: 38.4, w: 41.9, h: 36.4 }, { x: 51.5, y: 38.4, w: 48.5, h: 36.4 }, { x: 0.0, y: 76.8, w: 41.9, h: 23.2 }, { x: 51.5, y: 76.8, w: 48.5, h: 23.2 }],
+    overlay: { src: "/frames-opt/BigGrid/big2.svg", width: 1080, height: 1920, mode: "under" },
   },
   {
     id: "big-grid-big3",
@@ -32,6 +34,7 @@ export const FRAMES: readonly StripFrame[] = [
     aspect: 0.5625,
     shots: 8,
     windows: [{ x: 4.9, y: 3.4, w: 45.2, h: 23.3 }, { x: 55.8, y: 3.5, w: 34.6, h: 23.9 }, { x: 5.4, y: 27.1, w: 45.3, h: 23.3 }, { x: 55.2, y: 28.1, w: 34.6, h: 23.8 }, { x: 6.0, y: 50.7, w: 45.3, h: 23.3 }, { x: 54.7, y: 52.5, w: 34.6, h: 23.9 }, { x: 6.7, y: 74.4, w: 45.3, h: 23.3 }, { x: 54.1, y: 77.0, w: 34.4, h: 23.7 }],
+    overlay: { src: "/frames-opt/BigGrid/big3.svg", width: 1080, height: 1920, mode: "under" },
   },
   {
     id: "big-grid-big4",
@@ -41,6 +44,7 @@ export const FRAMES: readonly StripFrame[] = [
     aspect: 0.5625,
     shots: 6,
     windows: [{ x: 9.3, y: 21.4, w: 35.7, h: 15.3 }, { x: 55.1, y: 30.7, w: 35.7, h: 15.3 }, { x: 9.3, y: 37.4, w: 35.7, h: 15.2 }, { x: 55.2, y: 46.7, w: 35.7, h: 15.3 }, { x: 9.4, y: 53.3, w: 35.7, h: 15.3 }, { x: 55.2, y: 62.6, w: 35.7, h: 15.3 }],
+    overlay: { src: "/frames-opt/BigGrid/big4.svg", width: 1080, height: 1920, mode: "under" },
   },
   {
     id: "big-grid-big5",
@@ -50,6 +54,7 @@ export const FRAMES: readonly StripFrame[] = [
     aspect: 0.56842,
     shots: 8,
     windows: [{ x: 55.4, y: 12.7, w: 44.9, h: 18.0 }, { x: 3.5, y: 13.3, w: 44.9, h: 18.1 }, { x: 55.5, y: 31.3, w: 44.9, h: 18.0 }, { x: 3.5, y: 31.9, w: 45.1, h: 18.1 }, { x: 55.5, y: 50.0, w: 44.9, h: 18.0 }, { x: 3.6, y: 50.6, w: 45.1, h: 18.1 }, { x: 55.6, y: 68.7, w: 44.9, h: 18.0 }, { x: 3.7, y: 69.3, w: 44.9, h: 18.1 }],
+    overlay: { src: "/frames-opt/BigGrid/big5.svg", width: 1080, height: 1900, mode: "under" },
   },
   {
     id: "classic-frame1",
@@ -59,6 +64,7 @@ export const FRAMES: readonly StripFrame[] = [
     aspect: 0.33333,
     shots: 4,
     windows: [{ x: 15.3, y: 3.2, w: 69.4, h: 21.8 }, { x: 15.3, y: 27.1, w: 69.4, h: 21.8 }, { x: 15.3, y: 50.7, w: 69.4, h: 21.8 }, { x: 15.3, y: 74.5, w: 69.4, h: 21.8 }],
+    overlay: { src: "/frames-opt/ClassicStrip/frame1.svg", width: 192, height: 576, mode: "under" },
   },
   {
     id: "classic-frame10",
@@ -68,6 +74,7 @@ export const FRAMES: readonly StripFrame[] = [
     aspect: 0.33333,
     shots: 4,
     windows: [{ x: 11.1, y: 5.8, w: 77.8, h: 19.7 }, { x: 11.1, y: 27.5, w: 77.8, h: 19.7 }, { x: 11.1, y: 49.3, w: 77.8, h: 19.7 }, { x: 11.1, y: 71.1, w: 77.8, h: 19.7 }],
+    overlay: { src: "/frames-opt/ClassicStrip/frame10.svg", width: 192, height: 576, mode: "under" },
   },
   {
     id: "classic-frame11",
@@ -77,6 +84,7 @@ export const FRAMES: readonly StripFrame[] = [
     aspect: 0.33333,
     shots: 3,
     windows: [{ x: 6.2, y: 10.6, w: 87.5, h: 21.3 }, { x: 6.2, y: 32.4, w: 87.5, h: 21.3 }, { x: 6.2, y: 54.2, w: 87.5, h: 21.3 }],
+    overlay: { src: "/frames-opt/ClassicStrip/frame11.svg", width: 192, height: 576, mode: "under" },
   },
   {
     id: "classic-frame2",
@@ -86,6 +94,7 @@ export const FRAMES: readonly StripFrame[] = [
     aspect: 0.33333,
     shots: 4,
     windows: [{ x: 20.8, y: 7.4, w: 58.3, h: 20.1 }, { x: 20.8, y: 28.2, w: 58.3, h: 20.4 }, { x: 20.8, y: 49.3, w: 58.3, h: 20.4 }, { x: 20.8, y: 70.4, w: 58.3, h: 20.1 }],
+    overlay: { src: "/frames-opt/ClassicStrip/frame2.svg", width: 192, height: 576, mode: "under" },
   },
   {
     id: "classic-frame3",
@@ -95,6 +104,7 @@ export const FRAMES: readonly StripFrame[] = [
     aspect: 0.33333,
     shots: 3,
     windows: [{ x: 6.9, y: 27.3, w: 86.1, h: 20.8 }, { x: 6.9, y: 49.1, w: 86.1, h: 20.8 }, { x: 6.9, y: 70.6, w: 86.1, h: 20.8 }],
+    overlay: { src: "/frames-opt/ClassicStrip/frame3.svg", width: 192, height: 576, mode: "under" },
   },
   {
     id: "classic-frame4",
@@ -104,6 +114,7 @@ export const FRAMES: readonly StripFrame[] = [
     aspect: 0.33333,
     shots: 4,
     windows: [{ x: 25.0, y: 9.361, w: 51.583, h: 17.222 }, { x: 25.0, y: 27.833, w: 51.583, h: 17.222 }, { x: 25.0, y: 46.528, w: 51.583, h: 17.139 }, { x: 25.0, y: 65.056, w: 51.583, h: 17.111 }],
+    overlay: { src: "/frames-opt/ClassicStrip/frame4.svg", width: 192, height: 576, mode: "under" },
   },
   {
     id: "classic-frame5",
@@ -113,6 +124,7 @@ export const FRAMES: readonly StripFrame[] = [
     aspect: 0.33333,
     shots: 3,
     windows: [{ x: 17.75, y: 12.75, w: 64.417, h: 20.778 }, { x: 17.75, y: 36.306, w: 64.417, h: 20.806 }, { x: 17.75, y: 59.889, w: 64.417, h: 20.778 }],
+    overlay: { src: "/frames-opt/ClassicStrip/frame5.svg", width: 192, height: 576, mode: "under" },
   },
   {
     id: "classic-frame6",
@@ -122,6 +134,7 @@ export const FRAMES: readonly StripFrame[] = [
     aspect: 0.33333,
     shots: 4,
     windows: [{ x: 12.0, y: 6.2, w: 76.0, h: 18.1 }, { x: 12.0, y: 27.4, w: 76.0, h: 18.1 }, { x: 12.0, y: 48.6, w: 76.0, h: 18.1 }, { x: 12.0, y: 69.6, w: 76.0, h: 18.1 }],
+    overlay: { src: "/frames-opt/ClassicStrip/frame6.svg", width: 192, height: 576, mode: "under" },
   },
   {
     id: "classic-frame7",
@@ -131,6 +144,7 @@ export const FRAMES: readonly StripFrame[] = [
     aspect: 0.33333,
     shots: 3,
     windows: [{ x: 9.7, y: 10.4, w: 80.6, h: 23.6 }, { x: 9.7, y: 35.2, w: 80.6, h: 23.6 }, { x: 9.7, y: 59.7, w: 80.6, h: 23.6 }],
+    overlay: { src: "/frames-opt/ClassicStrip/frame7.svg", width: 192, height: 576, mode: "under" },
   },
   {
     id: "classic-frame8",
@@ -140,6 +154,7 @@ export const FRAMES: readonly StripFrame[] = [
     aspect: 0.33333,
     shots: 4,
     windows: [{ x: 9.7, y: 8.6, w: 80.6, h: 18.5 }, { x: 9.7, y: 28.7, w: 80.6, h: 18.5 }, { x: 9.7, y: 49.1, w: 80.6, h: 18.3 }, { x: 9.7, y: 69.2, w: 80.6, h: 18.3 }],
+    overlay: { src: "/frames-opt/ClassicStrip/frame8.svg", width: 192, height: 576, mode: "under" },
   },
   {
     id: "classic-frame9",
@@ -149,6 +164,7 @@ export const FRAMES: readonly StripFrame[] = [
     aspect: 0.33333,
     shots: 4,
     windows: [{ x: 15.3, y: 6.5, w: 69.4, h: 17.1 }, { x: 15.3, y: 25.5, w: 69.4, h: 17.1 }, { x: 15.3, y: 44.2, w: 69.4, h: 17.4 }, { x: 15.3, y: 63.2, w: 69.4, h: 17.1 }],
+    overlay: { src: "/frames-opt/ClassicStrip/frame9.svg", width: 192, height: 576, mode: "under" },
   },
   {
     id: "grid-grid1",
@@ -158,6 +174,7 @@ export const FRAMES: readonly StripFrame[] = [
     aspect: 0.8,
     shots: 4,
     windows: [{ x: 3.8, y: 9.3, w: 49.8, h: 40.0 }, { x: 45.6, y: 9.3, w: 49.8, h: 40.0 }, { x: 3.7, y: 50.7, w: 49.8, h: 40.0 }, { x: 45.4, y: 50.7, w: 49.8, h: 40.0 }],
+    overlay: { src: "/frames-opt/Grid/grid1.svg", width: 1080, height: 1350, mode: "under" },
   },
   {
     id: "grid-grid2",
@@ -167,6 +184,7 @@ export const FRAMES: readonly StripFrame[] = [
     aspect: 0.8,
     shots: 4,
     windows: [{ x: 6.4, y: 9.3, w: 39.9, h: 42.7 }, { x: 46.2, y: 9.3, w: 39.9, h: 42.7 }, { x: 6.4, y: 51.9, w: 39.9, h: 42.8 }, { x: 46.2, y: 51.9, w: 39.9, h: 42.8 }],
+    overlay: { src: "/frames-opt/Grid/grid2.svg", width: 1080, height: 1350, mode: "under" },
   },
   {
     id: "grid-grid3",
@@ -176,6 +194,7 @@ export const FRAMES: readonly StripFrame[] = [
     aspect: 0.8,
     shots: 4,
     windows: [{ x: 47.4, y: 10.0, w: 36.9, h: 39.5 }, { x: 2.7, y: 10.1, w: 36.9, h: 39.5 }, { x: 2.7, y: 56.0, w: 36.9, h: 39.5 }, { x: 46.3, y: 56.0, w: 36.9, h: 39.5 }],
+    overlay: { src: "/frames-opt/Grid/grid3.svg", width: 1080, height: 1350, mode: "under" },
   },
 ];
 

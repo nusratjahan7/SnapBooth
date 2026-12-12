@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { ExperienceStep } from "@/components/booths/experience-step";
 import { FrameStep } from "@/components/booths/frame-step";
 import { CaptureStep } from "@/components/booths/capture-step";
+import { ReviewStep } from "@/components/booths/review-step";
+import { ResultStep } from "@/components/booths/result-step";
 import { STEP_IDS, useBoothStore } from "@/lib/strip/booth-store";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +29,18 @@ const STEP_META = [
     title: "Take your shots",
     description:
       "Say cheese. The camera counts you down and takes every shot for the strip in one go.",
+  },
+  {
+    label: "Review",
+    title: "Style your strip",
+    description:
+      "Give every shot its finish. Retake any frame, then choose the look the whole strip shares.",
+  },
+  {
+    label: "Result",
+    title: "Your finished strip",
+    description:
+      "Add a handwritten caption, stamp the date if you like, and take the print home.",
   },
 ] as const;
 
@@ -61,6 +75,7 @@ export function BoothWizard() {
     if (step === 0) return layout !== null;
     if (step === 1) return frame !== null;
     if (step === 2) return shots.length > 0;
+    if (step === 3) return shots.length > 0;
     return false;
   }, [step, layout, frame, shots.length]);
 
@@ -173,8 +188,12 @@ export function BoothWizard() {
           <ExperienceStep />
         ) : step === 1 ? (
           <FrameStep />
-        ) : (
+        ) : step === 2 ? (
           <CaptureStep />
+        ) : step === 3 ? (
+          <ReviewStep />
+        ) : (
+          <ResultStep />
         )}
       </div>
 

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import {
+  Caveat,
   Cormorant_Garamond,
   Mulish,
   Parisienne,
@@ -28,6 +29,14 @@ const accent = Parisienne({
   subsets: ["latin"],
   weight: "400",
   variable: "--font-accent-face",
+  display: "swap",
+});
+
+// The handwritten caption used by the strip footer.
+const caption = Caveat({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-caption-face",
   display: "swap",
 });
 
@@ -73,7 +82,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${body.variable} ${display.variable} ${accent.variable}`}
+      className={`${body.variable} ${display.variable} ${accent.variable} ${caption.variable}`}
     >
       <body className="grid-paper min-h-dvh antialiased" suppressHydrationWarning>
         <a

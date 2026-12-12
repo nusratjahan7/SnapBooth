@@ -30,6 +30,22 @@ export type FrameWindow = {
   h: number;
 };
 
+export type FrameOverlayMode = "under" | "top";
+
+/**
+ * The artwork that turns a frame into an output.
+ *
+ * `under` draws the frame first and the photos over its slots; `top` draws the
+ * photos first and the frame over them. The canvas size always comes from the
+ * overlay's intrinsic dimensions, so the frame's aspect ratio is preserved.
+ */
+export type FrameOverlay = {
+  src: string;
+  width: number;
+  height: number;
+  mode: FrameOverlayMode;
+};
+
 export type StripFrame = {
   id: string;
   name: string;
@@ -41,4 +57,6 @@ export type StripFrame = {
   /** Number of photos this frame expects. */
   shots: number;
   windows: FrameWindow[];
+  /** Intrinsic artwork used by the final compositor. */
+  overlay: FrameOverlay;
 };

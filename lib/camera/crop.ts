@@ -1,4 +1,9 @@
-import type { CapturedShot } from "@/lib/camera/types";
+import {
+  drawOrientedVideoFrame,
+  NO_ORIENTATION,
+  type CameraOrientation,
+} from "./orientation.ts";
+import type { CapturedShot } from "./types.ts";
 
 /** Capture target aspect. Every shot is a 4:3 landscape frame. */
 export const CAPTURE_ASPECT = 4 / 3;
@@ -35,17 +40,20 @@ export function coverCropRect(
 /**
  * Grab the current video frame as a 4:3 canvas, then snapshot it.
  *
- * The frame is drawn as-is (never flipped), so photos are un-mirrored even
- * though the live preview is mirrored for a natural selfie feel on the video.
+ * The only possible correction is the shared orientation decision: the preview
+ * uses the exact same helper, so the photo always matches what was on screen.
  */
-export function captureFrame(video: HTMLVideoElement): CapturedShot {
+export function captureFrame(
+  video: HTMLVideoElement,
+  orientation: CameraOrientation = NO_ORIENTATION,
+): CapturedShot {
   const width = video.videoWidth;
   const height = video.videoHeight;
   if (!width || !height) {
     throw new Error("The camera frame isn’t ready yet.");
   }
 
-  const { sx, sy, sw, sh } = coverCropRect(width, height);
+  const crop = coverCropRect(width, height);
 
   const canvas = document.createElement("canvas");
   canvas.width = TARGET_WIDTH;
@@ -55,7 +63,13 @@ export function captureFrame(video: HTMLVideoElement): CapturedShot {
   if (!ctx) throw new Error("Could not get a drawing context.");
 
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(video, sx, sy, sw, sh, 0, 0, TARGET_WIDTH, TARGET_HEIGHT);
+  drawOrientedVideoFrame(
+    ctx,
+    video,
+    crop,
+    { x: 0, y: 0, width: TARGET_WIDTH, height: TARGET_HEIGHT },
+    orientation.flip,
+  );
 
   return { canvas, url: canvas.toDataURL("image/jpeg", 0.92) };
 }
